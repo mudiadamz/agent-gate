@@ -1,0 +1,26 @@
+{
+  "note": "Contoh kebijakan untuk agent toko online. Aturan paling ketat yang cocok selalu menang.",
+  "default": "deny",
+  "audit_log": "audit.jsonl",
+  "circuit_breaker": {"max_identical_failures": 3},
+  "mask_args": ["token", "password"],
+  "rules": [
+    {"tool": "read_*", "action": "allow"},
+    {"tool": "check_shipping", "action": "allow"},
+    {
+      "tool": "pay",
+      "action": "allow",
+      "limits": {"amount": {"max": 100000, "unit": "rupiah", "if_over": "ask"}}
+    },
+    {"tool": "delete_*", "action": "ask", "reason": "menghapus data selalu butuh persetujuan manusia"},
+    {"tool": "drop_*", "action": "ask", "reason": "drop tabel selalu butuh persetujuan manusia"},
+    {"tool": "git_push", "action": "allow"},
+    {
+      "tool": "git_push",
+      "when_args": {"branch": ["main", "master"]},
+      "action": "ask",
+      "reason": "push ke main selalu butuh persetujuan manusia"
+    },
+    {"tool": "send_mass_email", "action": "deny", "reason": "agent tidak boleh mengirim email massal"}
+  ]
+}

@@ -1,6 +1,6 @@
-"""CLI: python -m agent_gerbang periksa --policy kebijakan.json --tool bayar --args '{"jumlah": 250000}'
+"""CLI: python -m agent_gate check --policy policy.json --tool pay --args '{"amount": 250000}'
 
-Exit codes: 0 izinkan, 1 tolak, 2 minta_persetujuan, 3 error (bad policy or arguments).
+Exit codes: 0 allow, 1 deny, 2 ask, 3 error (bad policy or arguments).
 Any non-zero code means: do not run the tool.
 """
 
@@ -8,27 +8,27 @@ import argparse
 import json
 import sys
 
-from .gerbang import Gerbang
-from .kebijakan import KebijakanError
+from .gate import Gate
+from .policy import PolicyError
 
-KELUAR_GALAT = 3
+EXIT_ERROR = 3
 
 
 class _Parser(argparse.ArgumentParser):
     # argparse exits 2 on usage errors, which here would mean "ask a human".
     def error(self, message):
         self.print_usage(sys.stderr)
-        self.exit(KELUAR_GALAT, f"galat: {message}\n")
+        self.exit(EXIT_ERROR, f"galat: {message}\n")
 
 
 def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
-    parser = _Parser(prog="python -m agent_gerbang",
+    parser = _Parser(prog="python -m agent_gate",
                      description="Gerbang kebijakan untuk tool call AI agent.")
-    sub = parser.add_subparsers(dest="perintah", required=True)
-    p = sub.add_parser("periksa", help="periksa satu tool call terhadap kebijakan",
-                       description="Keluar 0 izinkan, 1 tolak, 2 minta_persetujuan, 3 galat.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("check", help="periksa satu tool call terhadap kebijakan",
+                       description="Keluar 0 allow, 1 deny, 2 ask, 3 galat.")
     p.add_argument("--policy", required=True, help="path file kebijakan JSON")
     p.add_argument("--tool", required=True, help="nama tool")
     p.add_argument("--args", default="{}", help="argumen tool sebagai objek JSON")
@@ -39,20 +39,20 @@ def main(argv=None):
         args = json.loads(ns.args)
     except json.JSONDecodeError as e:
         print(f"galat: --args bukan JSON yang valid: {e}", file=sys.stderr)
-        return KELUAR_GALAT
+        return EXIT_ERROR
     if not isinstance(args, dict):
         print("galat: --args harus berupa objek JSON {...}", file=sys.stderr)
-        return KELUAR_GALAT
+        return EXIT_ERROR
 
     try:
-        gerbang = Gerbang(ns.policy, audit_log=ns.audit)
-    except KebijakanError as e:
+        gate = Gate(ns.policy, audit_log=ns.audit)
+    except PolicyError as e:
         print(f"galat kebijakan: {e}", file=sys.stderr)
-        return KELUAR_GALAT
+        return EXIT_ERROR
 
-    keputusan = gerbang.periksa(ns.tool, args)
-    print(keputusan)
-    return keputusan.kode_keluar
+    decision = gate.check(ns.tool, args)
+    print(decision)
+    return decision.exit_code
 
 
 if __name__ == "__main__":

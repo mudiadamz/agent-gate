@@ -3,13 +3,13 @@ import os
 import tempfile
 import unittest
 
-from agent_gerbang import TOLAK, Gerbang, dijaga
-from tests.bantuan import kebijakan
+from agent_gate import DENY, Gate, guarded
+from tests.helpers import policy
 
 
-def baca_baris(path):
+def read_lines(path):
     with open(path, encoding="utf-8") as f:
-        return [json.loads(baris) for baris in f.read().splitlines()]
+        return [json.loads(line) for line in f.read().splitlines()]
 
 
 class TestAudit(unittest.TestCase):
@@ -18,70 +18,70 @@ class TestAudit(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.log = os.path.join(self.tmp.name, "audit.jsonl")
 
-    def test_setiap_keputusan_satu_baris(self):
-        g = Gerbang(kebijakan(), audit_log=self.log)
-        g.periksa("baca_file", {"path": "a"})
-        g.periksa("kirim_email_massal", {})
-        g.periksa("bayar", {"jumlah": 250000})
-        baris = baca_baris(self.log)
-        self.assertEqual(len(baris), 3)
-        self.assertEqual([b["hasil"] for b in baris], ["izinkan", "tolak", "minta_persetujuan"])
-        for b in baris:
-            self.assertEqual(b["jenis"], "keputusan")
-            for kunci in ("waktu", "tool", "args", "hasil", "alasan"):
-                self.assertIn(kunci, b)
-        self.assertEqual(baris[2]["args"], {"jumlah": 250000})
-        self.assertIn("Rp 250.000", baris[2]["alasan"])
+    def test_every_decision_is_one_line(self):
+        g = Gate(policy(), audit_log=self.log)
+        g.check("read_file", {"path": "a"})
+        g.check("send_mass_email", {})
+        g.check("pay", {"amount": 250000})
+        lines = read_lines(self.log)
+        self.assertEqual(len(lines), 3)
+        self.assertEqual([line["outcome"] for line in lines], ["allow", "deny", "ask"])
+        for line in lines:
+            self.assertEqual(line["kind"], "decision")
+            for key in ("time", "tool", "args", "outcome", "reason"):
+                self.assertIn(key, line)
+        self.assertEqual(lines[2]["args"], {"amount": 250000})
+        self.assertIn("Rp 250.000", lines[2]["reason"])
 
-    def test_hanya_menambah_tidak_menimpa(self):
+    def test_appends_never_overwrites(self):
         with open(self.log, "w", encoding="utf-8") as f:
-            f.write('{"lama": true}\n')
-        Gerbang(kebijakan(), audit_log=self.log).periksa("baca_file", {})
-        Gerbang(kebijakan(), audit_log=self.log).periksa("baca_file", {})
-        baris = baca_baris(self.log)
-        self.assertEqual(len(baris), 3)
-        self.assertEqual(baris[0], {"lama": True})
+            f.write('{"old": true}\n')
+        Gate(policy(), audit_log=self.log).check("read_file", {})
+        Gate(policy(), audit_log=self.log).check("read_file", {})
+        lines = read_lines(self.log)
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(lines[0], {"old": True})
 
-    def test_args_rahasia_disamarkan(self):
-        g = Gerbang(kebijakan(), audit_log=self.log)
-        g.periksa("baca_file", {"path": "a", "token": "rahasia-123"})
+    def test_secret_args_are_masked(self):
+        g = Gate(policy(), audit_log=self.log)
+        g.check("read_file", {"path": "a", "token": "secret-123"})
         with open(self.log, encoding="utf-8") as f:
-            teks = f.read()
-        self.assertNotIn("rahasia-123", teks)
-        self.assertEqual(json.loads(teks)["args"]["token"], "***")
+            text = f.read()
+        self.assertNotIn("secret-123", text)
+        self.assertEqual(json.loads(text)["args"]["token"], "***")
 
-    def test_kegagalan_dan_persetujuan_tercatat(self):
-        g = Gerbang(kebijakan(), audit_log=self.log)
+    def test_failures_and_approvals_are_logged(self):
+        g = Gate(policy(), audit_log=self.log)
 
-        @dijaga(g)
-        def panggil_api(url):
-            raise TimeoutError("lambat")
+        @guarded(g)
+        def call_api(url):
+            raise TimeoutError("slow")
 
-        @dijaga(g, persetujuan=lambda tool, args, k: True)
-        def hapus_file(path):
+        @guarded(g, approver=lambda tool, args, d: True)
+        def delete_file(path):
             return "ok"
 
         with self.assertRaises(TimeoutError):
-            panggil_api("x")
-        hapus_file("a")
-        jenis = [b["jenis"] for b in baca_baris(self.log)]
-        self.assertEqual(jenis, ["keputusan", "gagal", "keputusan", "persetujuan"])
-        gagal = baca_baris(self.log)[1]
-        self.assertIn("lambat", gagal["galat"])
+            call_api("x")
+        delete_file("a")
+        kinds = [line["kind"] for line in read_lines(self.log)]
+        self.assertEqual(kinds, ["decision", "failure", "decision", "approval"])
+        failure = read_lines(self.log)[1]
+        self.assertIn("slow", failure["error"])
 
-    def test_path_audit_relatif_terhadap_file_kebijakan(self):
-        path_kebijakan = os.path.join(self.tmp.name, "kebijakan.json")
-        with open(path_kebijakan, "w", encoding="utf-8") as f:
-            json.dump(kebijakan(audit_log="log/audit.jsonl"), f)
+    def test_audit_path_is_relative_to_policy_file(self):
+        policy_path = os.path.join(self.tmp.name, "policy.json")
+        with open(policy_path, "w", encoding="utf-8") as f:
+            json.dump(policy(audit_log="log/audit.jsonl"), f)
         os.mkdir(os.path.join(self.tmp.name, "log"))
-        Gerbang(path_kebijakan).periksa("baca_file", {})
-        self.assertEqual(len(baca_baris(os.path.join(self.tmp.name, "log", "audit.jsonl"))), 1)
+        Gate(policy_path).check("read_file", {})
+        self.assertEqual(len(read_lines(os.path.join(self.tmp.name, "log", "audit.jsonl"))), 1)
 
-    def test_audit_gagal_ditulis_maka_tolak(self):
-        g = Gerbang(kebijakan(), audit_log=os.path.join(self.tmp.name, "tidak_ada", "audit.jsonl"))
-        k = g.periksa("baca_file", {})
-        self.assertEqual(k.hasil, TOLAK)
-        self.assertIn("audit", k.alasan)
+    def test_unwritable_audit_log_means_deny(self):
+        g = Gate(policy(), audit_log=os.path.join(self.tmp.name, "missing", "audit.jsonl"))
+        d = g.check("read_file", {})
+        self.assertEqual(d.outcome, DENY)
+        self.assertIn("audit", d.reason)
 
 
 if __name__ == "__main__":

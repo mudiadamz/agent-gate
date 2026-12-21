@@ -1,11 +1,11 @@
 import unittest
 
-from agent_gerbang import format_rupiah
+from agent_gate import format_rupiah
 
 
 class TestFormatRupiah(unittest.TestCase):
-    def test_contoh(self):
-        kasus = {
+    def test_examples(self):
+        cases = {
             0: "Rp 0",
             500: "Rp 500",
             1000: "Rp 1.000",
@@ -17,15 +17,15 @@ class TestFormatRupiah(unittest.TestCase):
             1500.5: "Rp 1.500,50",
             -5000: "-Rp 5.000",
         }
-        for nilai, harapan in kasus.items():
-            with self.subTest(nilai=nilai):
-                self.assertEqual(format_rupiah(nilai), harapan)
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                self.assertEqual(format_rupiah(value), expected)
 
-    def test_bukan_angka_ditolak(self):
-        for nilai in ["1000", None, True, float("nan"), float("inf")]:
-            with self.subTest(nilai=nilai):
+    def test_non_numbers_are_rejected(self):
+        for value in ["1000", None, True, float("nan"), float("inf")]:
+            with self.subTest(value=value):
                 with self.assertRaises((TypeError, ValueError)):
-                    format_rupiah(nilai)
+                    format_rupiah(value)
 
 
 if __name__ == "__main__":
