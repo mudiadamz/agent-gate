@@ -1,0 +1,32 @@
+
+== 1. periksa() langsung
+baca_produk({"id": 42}) -> IZINKAN: diizinkan oleh aturan #1 (baca_*)
+bayar({"jumlah": 50000, "tujuan": "kurir"}) -> IZINKAN: diizinkan oleh aturan #3 (bayar)
+bayar({"jumlah": 100000, "tujuan": "kurir"}) -> IZINKAN: diizinkan oleh aturan #3 (bayar)
+bayar({"jumlah": 250000, "tujuan": "supplier"}) -> MINTA_PERSETUJUAN: jumlah Rp 250.000 melebihi batas Rp 100.000 (aturan #3)
+hapus_pelanggan({"id": 7}) -> MINTA_PERSETUJUAN: menghapus data selalu butuh persetujuan manusia (aturan #4)
+drop_tabel({"nama": "pesanan"}) -> MINTA_PERSETUJUAN: drop tabel selalu butuh persetujuan manusia (aturan #5)
+git_push({"branch": "fitur/diskon"}) -> IZINKAN: diizinkan oleh aturan #6 (git_push)
+git_push({"branch": "main"}) -> MINTA_PERSETUJUAN: push ke main selalu butuh persetujuan manusia (aturan #7)
+kirim_email_massal({"ke": "semua pelanggan"}) -> TOLAK: agent tidak boleh mengirim email massal (aturan #8)
+format_disk({}) -> TOLAK: tidak ada aturan untuk tool 'format_disk'; bawaan: tolak
+
+== 2. @dijaga dengan penyetuju manusia (disimulasikan: menolak di atas Rp 200.000)
+bayar(75000) -> terbayar ke supplier
+   [manusia ditanya] jumlah Rp 150.000 melebihi batas Rp 100.000 (aturan #3) -> SETUJU
+bayar(150000) -> terbayar ke supplier
+   [manusia ditanya] jumlah Rp 250.000 melebihi batas Rp 100.000 (aturan #3) -> TIDAK
+bayar(250000) -> DIBLOKIR: MINTA_PERSETUJUAN: jumlah Rp 250.000 melebihi batas Rp 100.000 (aturan #3)
+
+== 3. Pemutus sirkuit: API ongkir mati, agent terus mencoba
+percobaan 1: gagal: server ongkir tidak menjawab
+percobaan 2: gagal: server ongkir tidak menjawab
+percobaan 3: gagal: server ongkir tidak menjawab
+percobaan 4: DIBLOKIR: TOLAK: pemutus sirkuit terbuka: 'cek_ongkir' sudah gagal 3 kali berturut-turut dengan argumen yang sama; perlu dicek manusia
+percobaan 5: DIBLOKIR: TOLAK: pemutus sirkuit terbuka: 'cek_ongkir' sudah gagal 3 kali berturut-turut dengan argumen yang sama; perlu dicek manusia
+fungsi benar-benar dijalankan 3 kali dari 5 percobaan
+
+== 4. Audit log (JSONL, hanya ditambah)
+per jenis: gagal=3, keputusan=18, persetujuan=2
+contoh baris: {"waktu": "2026-12-21T16:25:37+04:00", "jenis": "keputusan", "tool": "bayar", "args": {"jumlah": 250000, "tujuan": "supplier"}, "hasil": "minta_persetujuan", "alasan": "jumlah Rp 250.000 melebihi batas Rp 100.000 (aturan #3)"}
+Selesai: 23 baris tercatat di audit log.

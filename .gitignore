@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+*.egg-info/
+build/
+dist/
+.idea/
+.vscode/
+
+# audit logs are runtime data, not source
+*.jsonl
