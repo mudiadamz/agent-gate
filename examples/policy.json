@@ -1,20 +1,26 @@
 {
-  "note": "Contoh kebijakan untuk agent toko online. Aturan paling ketat yang cocok selalu menang.",
+  "note": "Contoh kebijakan untuk agent toko online. Aturan allow menyebut persis apa yang boleh; sisanya jatuh ke default: deny.",
   "default": "deny",
   "audit_log": "audit.jsonl",
   "circuit_breaker": {"max_identical_failures": 3, "state_file": "breaker-state.json"},
   "mask_args": ["token", "password"],
   "rules": [
-    {"tool": "read_*", "action": "allow"},
+    {"tool": "read_product", "action": "allow"},
     {"tool": "check_shipping", "action": "allow"},
     {
       "tool": "pay",
       "action": "allow",
-      "limits": {"amount": {"max": 100000, "unit": "rupiah", "if_over": "ask"}}
+      "only_args": ["amount", "recipient"],
+      "limits": {"amount": {"min": 1, "max": 100000, "unit": "rupiah", "if_over": "ask"}}
     },
     {"tool": "delete_*", "action": "ask", "reason": "menghapus data selalu butuh persetujuan manusia"},
     {"tool": "drop_*", "action": "ask", "reason": "drop tabel selalu butuh persetujuan manusia"},
-    {"tool": "git_push", "action": "allow"},
+    {
+      "tool": "git_push",
+      "when_args": {"branch": ["feature/discount", "feature/checkout"]},
+      "action": "allow",
+      "only_args": ["branch"]
+    },
     {
       "tool": "git_push",
       "when_args": {"branch": ["main", "master"]},

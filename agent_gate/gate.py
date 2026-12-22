@@ -4,7 +4,6 @@ import functools
 import hashlib
 import inspect
 import json
-import math
 import os
 import threading
 from dataclasses import dataclass
@@ -69,7 +68,7 @@ class Gate:
         self._default = data.get("default", DENY)
         breaker = data.get("circuit_breaker", {})
         self._max_failures = breaker.get("max_identical_failures", 3)
-        self._masked = set(data.get("mask_args", []))
+        self._masked = {name.casefold() for name in data.get("mask_args", [])}
         log = audit_log if audit_log is not None else data.get("audit_log")
         self.audit_log = os.path.join(base, log) if log else None
         if state_file is None:
@@ -123,7 +122,8 @@ class Gate:
             if chosen is None or _stricter(candidate.outcome, chosen.outcome):
                 chosen = candidate
         if chosen is None:
-            return Decision(self._default, f"tidak ada aturan untuk tool '{tool}'; default: {self._default}")
+            return Decision(self._default, f"tidak ada aturan yang cocok untuk tool '{tool}' dengan argumen ini; "
+                                           f"default: {self._default}")
         return chosen
 
     @staticmethod
@@ -150,16 +150,23 @@ class Gate:
             }[outcome] + f" oleh {where} ({rule['tool']})"
         if outcome == DENY:
             return Decision(outcome, reason)
+        if "only_args" in rule:
+            others = [f"'{name}'" for name in args if name not in rule["only_args"]]
+            if others:
+                return Decision(DENY, f"argumen {', '.join(others)} tidak ada di 'only_args' ({where})")
         for name, limit in rule.get("limits", {}).items():
             if name not in args:
                 return Decision(DENY, f"argumen '{name}' wajib ada untuk memeriksa batas ({where})")
             value = args[name]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            if not _policy.is_number(value):
                 return Decision(DENY, f"argumen '{name}' harus berupa angka, bukan {value!r} ({where})")
+            unit = limit.get("unit")
+            if "min" in limit and value < limit["min"]:
+                return Decision(DENY, f"{name} {_format(value, unit)} di bawah minimum "
+                                      f"{_format(limit['min'], unit)} ({where})")
             if value > limit["max"]:
                 if_over = limit.get("if_over", ASK)
                 if _stricter(if_over, outcome):
-                    unit = limit.get("unit")
                     outcome = if_over
                     reason = (f"{name} {_format(value, unit)} melebihi batas "
                               f"{_format(limit['max'], unit)} ({where})")
@@ -200,26 +207,37 @@ class Gate:
         self._write("approval", tool, args, approved=bool(approved))
 
     def reset_circuit(self):
-        """Forget all failures, for a human who checked them. Also repairs a corrupt state file."""
-        with self._lock:
-            self._failures.clear()
+        """Forget all failures, for a human who checked them. Also repairs a corrupt state file.
+
+        Raises OSError if the audit line can't be written (then nothing is reset)
+        or if the state file can't.
+        """
+        # Logged first: there must be no reset without a record.
+        self._append("reset")
+        try:
+            with self._lock:
+                self._failures.clear()
+        except OSError as e:
+            self._append("reset_failed", error=repr(e))
+            raise
 
     # --- audit log --------------------------------------------------------
 
     def _mask(self, args):
         if not isinstance(args, dict):
             return args
-        return {k: ("***" if k in self._masked else v) for k, v in args.items()}
+        return {k: ("***" if str(k).casefold() in self._masked else v) for k, v in args.items()}
 
     def _write(self, kind, tool, args, **extra):
+        self._append(kind, tool=tool, args=self._mask(args), **extra)
+
+    def _append(self, kind, **fields):
         if not self.audit_log:
             return
         line = {
             "time": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
             "kind": kind,
-            "tool": tool,
-            "args": self._mask(args),
-            **extra,
+            **fields,
         }
         with self._lock:
             _chain.append(self.audit_log, line)

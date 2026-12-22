@@ -12,7 +12,7 @@ from .gate import (
 from .policy import ALLOW, ASK, DENY, PolicyError
 from .rupiah import format_number, format_rupiah
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "Gate", "Decision", "guarded", "PolicyError",

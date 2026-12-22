@@ -9,7 +9,7 @@ import threading
 import unittest
 from unittest import mock
 
-from agent_gate import ALLOW, DENY, DeniedByGate, Gate, PolicyError, guarded
+from agent_gate import ALLOW, DENY, DeniedByGate, Gate, PolicyError, guarded, verify
 from agent_gate.breaker import _parse, _save
 from tests.helpers import policy
 
@@ -244,6 +244,58 @@ class TestFailClosed(StateTestCase):
             Gate(policy(circuit_breaker={"state_file": "state.json"}), state_file="")
 
 
+class TestResetIsLogged(StateTestCase):
+    def logged_gate(self):
+        return Gate(policy(), audit_log=self.log, state_file=self.state)
+
+    def read_log(self):
+        with open(self.log, encoding="utf-8") as f:
+            return [json.loads(line) for line in f]
+
+    def test_reset_is_a_line_in_the_chain(self):
+        g = self.logged_gate()
+        g.record_failure(*CALL, "error")
+        g.reset_circuit()
+        g.check(*CALL)
+        lines = self.read_log()
+        self.assertEqual([line["kind"] for line in lines], ["failure", "reset", "decision"])
+        self.assertEqual(set(lines[1]), {"time", "kind", "prev_hash"})
+        result = verify(self.log)
+        self.assertEqual((result.status, result.chained), ("intact", 3))
+
+    def test_removing_the_reset_line_is_detected(self):
+        g = self.logged_gate()
+        g.reset_circuit()
+        g.check(*CALL)
+        with open(self.log, encoding="utf-8") as f:
+            lines = f.readlines()
+        with open(self.log, "w", encoding="utf-8") as f:
+            f.writelines(lines[1:])
+        self.assertEqual(verify(self.log).status, "broken")
+
+    def test_reset_of_a_gate_without_state_file_is_logged_too(self):
+        Gate(policy(), audit_log=self.log).reset_circuit()
+        self.assertEqual([line["kind"] for line in self.read_log()], ["reset"])
+
+    def test_no_reset_without_a_record(self):
+        self.fail_calls(3)
+        os.mkdir(self.log)  # a folder: the log can't be written
+        with self.assertRaises(OSError):
+            self.logged_gate().reset_circuit()
+        self.assertEqual(self.gate().check(*CALL).outcome, DENY)
+
+    def test_reset_that_failed_is_logged_as_failed(self):
+        self.fail_calls(3)
+        g = self.logged_gate()
+        with mock.patch("agent_gate.breaker.open", side_effect=PermissionError("busy"), create=True):
+            with self.assertRaises(PermissionError):
+                g.reset_circuit()
+        lines = self.read_log()
+        self.assertEqual([line["kind"] for line in lines], ["reset", "reset_failed"])
+        self.assertIn("busy", lines[1]["error"])
+        self.assertEqual(g.check(*CALL).outcome, DENY)
+
+
 class TestStateCli(StateTestCase):
     def setUp(self):
         super().setUp()
@@ -298,6 +350,31 @@ class TestStateCli(StateTestCase):
         r = self.run_cli("reset")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.check().returncode, 0)
+
+    def test_reset_is_written_to_the_audit_log(self):
+        self.record("failure")
+        self.assertEqual(self.run_cli("reset").returncode, 0)
+        with open(self.log, encoding="utf-8") as f:
+            self.assertEqual([json.loads(line)["kind"] for line in f], ["failure", "reset"])
+        self.assertEqual(verify(self.log).status, "intact")
+
+    def test_reset_with_another_audit_log(self):
+        other = os.path.join(self.tmp.name, "other.jsonl")
+        r = self.run_cli("reset", "--audit", other)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(other, encoding="utf-8") as f:
+            self.assertEqual(json.loads(f.readline())["kind"], "reset")
+        self.assertFalse(os.path.exists(self.log))
+
+    def test_reset_that_can_not_be_logged_exits_3_and_changes_nothing(self):
+        for _ in range(3):
+            self.record("failure")
+        folder = os.path.join(self.tmp.name, "folder")
+        os.mkdir(folder)
+        r = self.run_cli("reset", "--audit", folder)
+        self.assertEqual((r.returncode, r.stdout), (3, ""))
+        self.assertIn("reset gagal", r.stderr)
+        self.assertEqual(self.check().returncode, 1)
 
     def test_corrupt_state_check_denies_and_record_exits_3(self):
         self.write_state("{oops")

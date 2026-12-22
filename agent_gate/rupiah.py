@@ -1,7 +1,7 @@
 """Indonesian number format: dots group thousands, a comma marks decimals."""
 
 import math
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 
 def _check_number(value):
@@ -14,11 +14,13 @@ def _check_number(value):
 def format_number(value):
     """1234567.5 -> '1.234.567,50'; whole numbers get no decimals."""
     _check_number(value)
-    d = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    negative = d < 0
-    d = abs(d)
-    whole = int(d)
-    cents = int((d - whole) * 100)
+    with localcontext() as context:
+        context.prec = 400  # enough digits for any float; the default 28 raises on 10**27
+        d = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        negative = d < 0
+        d = abs(d)
+        whole = int(d)
+        cents = int((d - whole) * 100)
     text = f"{whole:,}".replace(",", ".")
     if cents:
         text += f",{cents:02d}"

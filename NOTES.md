@@ -2,7 +2,7 @@
 
 ## Status
 
-v0.4.0, 2026-12-22. Works, tested, small. First project in the Lab series (build in public).
+v0.5.0, 2026-12-22. Works, tested, small. First project in the Lab series (build in public).
 
 ## v0.2.0: English rename (breaking change)
 
@@ -28,11 +28,17 @@ v0.4.0, 2026-12-22. Works, tested, small. First project in the Lab series (build
 - Tamper evidence (v0.3.0, `agent_gate/chain.py`): each audit line has `prev_hash` = sha256 of the previous line's canonical JSON; `verify(path) -> VerifyResult`; CLI `python -m agent_gate verify <logfile>`, exit 0/1/3. Old logs are `unchained` (exit 0); new lines link to the last old line. Appends take a cross-process file lock.
 - End of the chain (v0.4.0): `verify(path, head=...)` / `verify --head <hash>` needs a hash kept elsewhere to belong to some line of the log. Catches a cut-off end, an edited last line, a recomputed chain and stripped hashes. Exit 1 if it is missing, 3 if it is not a SHA-256 hash (also for `""`).
 - Persistent circuit breaker (v0.4.0, `agent_gate/breaker.py`): opt-in `circuit_breaker.state_file` (or `Gate(state_file=)`, `--state`), a JSON file with sha256 call key -> count, under a cross-process lock (`agent_gate/filelock.py`, moved out of `chain.py`). Corrupt, empty, unreadable or read-only state -> `deny` for every call. CLI `record --result failure|success` and `reset`, exit 0/3.
-- 136 unittest tests, written before the code. Demo with captured output in `docs/demo.txt`.
+- Example policy names what is allowed (v0.5.0): exact branches, exact tool names in `allow` rules, `pay` from Rp 1 with only `amount` and `recipient`. `tests/test_example_policy.py` loads the real file, and checks that the README shows the same one.
+- Engine additions for that (v0.5.0): `limits.<arg>.min` (inclusive, below it always `deny`) and `only_args` (any other argument -> `deny`). Both optional; old policies load and decide as before.
+- `mask_args` ignores letter case; amounts of 10**26 and more get a decision instead of an exception (v0.5.0).
+- `reset` in the audit log (v0.5.0), from the API and the CLI: kind `reset`, written before the counts are cleared, so there is no reset without a record; `reset_failed` follows if clearing fails.
+- 176 unittest tests, written before the code. Demo with captured output in `docs/demo.txt`.
 
 ## Left
 
-- Write `reset` to the audit log (who cleared the breaker is not recorded yet).
+- Patterns for argument values (`feature/*`). Must be anchored and must not let `feature/x:main` through, so not plain glob.
+- `check()` still raises instead of saying deny for a lone surrogate, mixed key types in a dict, or an int of more than 4300 digits. The tool does not run, but there is no audit line.
+- Say who did a `reset` (only that it happened, and when, is recorded). Deleting the state file is a reset without any record.
 - Let old failures expire: the state file only shrinks on success or reset.
 - Mask nested secret arguments, not only top-level ones.
 - Keep the head automatically somewhere the agent can not write, or use an HMAC key; today a human has to save it.
@@ -45,7 +51,7 @@ v0.4.0, 2026-12-22. Works, tested, small. First project in the Lab series (build
 ## Learned
 
 - argparse exits with code 2 on any usage error. Here 2 means "ask a human", so a typo in a CLI call would have looked like a valid "needs approval" answer. Errors now exit 3. Exit codes are part of a safety API, not decoration.
-- First-match-wins rule order is fragile: a broad `"*": allow` near the top would silently override a later `deny`. Strictest-wins makes adding a rule never loosen the policy.
+- First-match-wins rule order is fragile: a broad `"*": allow` near the top would silently override a later `deny`. With strictest-wins, adding a rule never loosens the outcome of a call that already matched a rule. (Corrected in v0.5.0: this used to say "never loosens the policy". A call that matched nothing got the default, and a new `allow` rule does open that.)
 - A typo in a policy key (`"acton"`) would otherwise drop the rule's meaning without any error. For a safety config, unknown keys must be errors.
 - "Identical failure" needs a stable key: `json.dumps([tool, args], sort_keys=True)`, so argument order does not matter.
 - If the audit log can't be written, the honest answer is `deny`: an action with no record is the thing this tool exists to prevent.
@@ -57,6 +63,10 @@ v0.4.0, 2026-12-22. Works, tested, small. First project in the Lab series (build
 - A kept hash must be allowed to match an earlier line: the log grows after the hash was saved, and "the last line must match" would call every healthy log tampered.
 - An empty value is not the same as no value: `--head ""` or `--state ""` (an unset shell variable) must be an error, or the check is skipped without a word.
 - An empty state file must mean damage, not "new". That only works if creating the file can't be observed halfway, so the lock lives in a separate `.lock` file.
+- `allow` everything plus `ask` for `main` is a ban list, even with default `deny`: the broad `allow` rule means the default is never reached. Every other spelling of `main` was open.
+- Strictest-wins has a price: there is no "ask for every branch, except allow these two", because `ask` beats `allow`. Unlisted values have to fall through to the default.
+- A rule that checks one argument says nothing about the others. `amount: 100000` passed the rupiah limit with `currency: USD` next to it.
+- An example policy is code that people copy. It needs tests like the engine does.
 
 ## Hardest decision (v0.4.0)
 
@@ -67,3 +77,14 @@ Close second: a missing state file means "no failures yet", because a first run 
 ## What went wrong (v0.4.0)
 
 Some CLI "exits 3" tests were already green in the red run: argparse exits 3 for an unknown option or subcommand as well, so they passed for the wrong reason. They now also check the error message. Lesson: look at which new tests do not fail in the red run, not only at the ones that do.
+
+## Hardest decision (v0.5.0)
+
+Exact branch names or patterns. `feature/*` is what people want, but glob also matches `feature/x:main`, which pushes to `main`. A safe pattern needs its own small language with its own holes. The example therefore lists exact names, which needs no engine change, and patterns wait in Left. The price: every new branch has to be added to the policy.
+
+Close second: extra arguments. `only_args` is a new key and not strictly part of the two reported holes, but without it `force: true` and `currency: USD` stayed open, and banning those by name would be the same mistake again.
+
+## What went wrong (v0.5.0)
+
+- The hole was there since v0.1.0 with a green test suite. The tests tried `main` and `master`, exactly the two values the rule bans, and never asked what else gets through. They also used their own policy, never the example file.
+- The first fix for huge numbers in `rupiah.py` stopped the crash but rounded silently: `abs()` on a `Decimal` uses the context precision too, and it ran outside the wider context. 10**30 + 1 was printed as 10**30. The first test used a round number, so it passed.

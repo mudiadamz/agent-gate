@@ -8,7 +8,7 @@ python -m agent_gate record --policy policy.json --tool pay --args '{...}' --res
 python -m agent_gate reset --policy policy.json
     Tell the circuit breaker how a call went (failure or success), or clear it.
     Both need a state file ("state_file" in the policy, or --state).
-    Exit codes: 0 done, 3 error.
+    A reset is written to the audit log too. Exit codes: 0 done, 3 error.
 
 python -m agent_gate verify audit.jsonl [--head HASH]
     Exit codes: 0 chain intact (or an old log without hashes), 1 broken, 3 error.
@@ -53,10 +53,10 @@ def main(argv=None):
     for p in (c, r, z):
         p.add_argument("--policy", required=True, help="path file kebijakan JSON")
         p.add_argument("--state", help="path file state pemutus sirkuit (menimpa 'state_file' di kebijakan)")
+        p.add_argument("--audit", help="path audit log JSONL (menimpa 'audit_log' di kebijakan)")
     for p in (c, r):
         p.add_argument("--tool", required=True, help="nama tool")
         p.add_argument("--args", default="{}", help="argumen tool sebagai objek JSON")
-        p.add_argument("--audit", help="path audit log JSONL (menimpa 'audit_log' di kebijakan)")
     r.add_argument("--result", required=True, choices=("failure", "success"), help="hasil tool call")
     r.add_argument("--error", help="pesan error, untuk audit log")
     v = sub.add_parser("verify", help="periksa rantai hash audit log",
@@ -110,7 +110,7 @@ def _load_args(ns):
 
 def _load_gate(ns, needs_state=False):
     try:
-        gate = Gate(ns.policy, audit_log=getattr(ns, "audit", None), state_file=ns.state)
+        gate = Gate(ns.policy, audit_log=ns.audit, state_file=ns.state)
     except PolicyError as e:
         raise _CliError(f"galat kebijakan: {e}") from None
     if needs_state and not gate.state_file:
@@ -147,7 +147,7 @@ def _reset(ns):
     try:
         gate.reset_circuit()
     except OSError as e:
-        raise _CliError(f"galat: state tidak bisa dihapus: {e.strerror or e}") from None
+        raise _CliError(f"galat: reset gagal: {e.strerror or e}") from None
     print("DIRESET: semua hitungan gagal dihapus")
     return 0
 

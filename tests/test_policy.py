@@ -57,6 +57,18 @@ class TestBrokenPolicy(unittest.TestCase):
                            "limits": {"amount": {"max": 1, "if_over": "allow"}}}])
         self.assertBroken(p, "if_over")
 
+    def test_min_must_be_a_number_not_above_max(self):
+        for bad in ("0", None, True, float("nan"), 2):
+            with self.subTest(min=bad):
+                self.assertBroken(policy(rules=[{"tool": "pay", "action": "allow",
+                                                 "limits": {"amount": {"min": bad, "max": 1}}}]), "'min'")
+
+    def test_only_args_must_be_a_list_of_names(self):
+        for bad in ("branch", None, [1], {"branch": 1}):
+            with self.subTest(only_args=bad):
+                self.assertBroken(policy(rules=[{"tool": "x", "action": "allow", "only_args": bad}]),
+                                  "'only_args'")
+
     def test_unknown_default(self):
         self.assertBroken(policy(default="whatever"), "whatever")
 

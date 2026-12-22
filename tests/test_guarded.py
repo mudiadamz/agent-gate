@@ -51,6 +51,17 @@ class TestGuarded(unittest.TestCase):
         pay("shop", 50000)
         self.assertEqual(self.called, [50000])
 
+    def test_default_arguments_count_for_only_args(self):
+        g = Gate(policy(rules=[{"tool": "push", "action": "allow", "only_args": ["branch"]}]))
+
+        @guarded(g)
+        def push(branch, force=False):
+            self.called.append(branch)
+
+        with self.assertRaises(DeniedByGate) as ctx:
+            push("x")
+        self.assertIn("'force'", ctx.exception.decision.reason)
+
     def test_ask_without_approver_does_not_run(self):
         @guarded(self.g)
         def delete_file(path):

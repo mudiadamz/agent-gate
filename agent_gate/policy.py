@@ -11,8 +11,8 @@ ACTIONS = (ALLOW, DENY, ASK)
 
 TOP_KEYS = {"default", "audit_log", "circuit_breaker", "mask_args", "rules", "note"}
 BREAKER_KEYS = {"max_identical_failures", "state_file"}
-RULE_KEYS = {"tool", "action", "reason", "limits", "when_args", "note"}
-LIMIT_KEYS = {"max", "unit", "if_over"}
+RULE_KEYS = {"tool", "action", "reason", "limits", "when_args", "only_args", "note"}
+LIMIT_KEYS = {"min", "max", "unit", "if_over"}
 UNITS = ("rupiah",)
 
 
@@ -45,9 +45,14 @@ def load(source):
     return data, base
 
 
-def _is_number(value):
-    return (not isinstance(value, bool) and isinstance(value, (int, float))
-            and math.isfinite(value))
+def is_number(value):
+    """A finite int or float. True/False, NaN, infinity and ints beyond float range are not."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _reject_unknown_keys(data, allowed, where):
@@ -116,6 +121,10 @@ def _validate_rule(rule, number):
     if not isinstance(when_args, dict):
         raise PolicyError(f"{where}: 'when_args' harus berupa objek")
 
+    only_args = rule.get("only_args", [])
+    if not isinstance(only_args, list) or not all(isinstance(name, str) for name in only_args):
+        raise PolicyError(f"{where}: 'only_args' harus berupa daftar nama argumen")
+
     limits = rule.get("limits", {})
     if not isinstance(limits, dict):
         raise PolicyError(f"{where}: 'limits' harus berupa objek")
@@ -124,8 +133,10 @@ def _validate_rule(rule, number):
         if not isinstance(limit, dict):
             raise PolicyError(f"{where_limit} harus berupa objek")
         _reject_unknown_keys(limit, LIMIT_KEYS, where_limit)
-        if not _is_number(limit.get("max")):
+        if not is_number(limit.get("max")):
             raise PolicyError(f"{where_limit}: 'max' wajib berupa angka")
+        if "min" in limit and not (is_number(limit["min"]) and limit["min"] <= limit["max"]):
+            raise PolicyError(f"{where_limit}: 'min' harus berupa angka, paling besar sama dengan 'max'")
         if limit.get("if_over", ASK) not in (ASK, DENY):
             raise PolicyError(f"{where_limit}: 'if_over' harus 'ask' atau 'deny'")
         if "unit" in limit and limit["unit"] not in UNITS:

@@ -1,3 +1,4 @@
+import itertools
 import unittest
 
 from agent_gate import (
@@ -37,6 +38,14 @@ class TestDeny(unittest.TestCase):
         d = Gate(policy()).check("format_disk", {})
         self.assertEqual(d.outcome, DENY)
         self.assertIn("tidak ada aturan", d.reason)
+
+    def test_reason_when_rules_exist_but_none_matches_the_arguments(self):
+        # "no rule for git_push" would be wrong: there is one, for another branch
+        g = Gate(policy(rules=[{"tool": "git_push", "action": "allow", "when_args": {"branch": "x"}}]))
+        d = g.check("git_push", {"branch": "y"})
+        self.assertEqual(d.outcome, DENY)
+        self.assertIn("tidak ada aturan yang cocok", d.reason)
+        self.assertIn("argumen", d.reason)
 
     def test_missing_default_key_means_deny(self):
         p = policy()
@@ -91,6 +100,83 @@ class TestLimits(unittest.TestCase):
         for value in ["250000", None, True, float("nan"), float("inf")]:
             with self.subTest(value=value):
                 self.assertEqual(self.g.check("pay", {"amount": value}).outcome, DENY)
+
+
+class TestLowerBound(unittest.TestCase):
+    def gate(self, **limit):
+        return Gate(policy(rules=[{"tool": "pay", "action": "allow", "limits": {
+            "amount": {"min": 1000, "max": 100000, "unit": "rupiah", **limit}}}]))
+
+    def test_exactly_at_min_is_allowed(self):
+        self.assertEqual(self.gate().check("pay", {"amount": 1000}).outcome, ALLOW)
+
+    def test_below_min_is_denied_with_a_reason(self):
+        d = self.gate().check("pay", {"amount": -5000})
+        self.assertEqual(d.outcome, DENY)
+        self.assertIn("-Rp 5.000", d.reason)
+        self.assertIn("Rp 1.000", d.reason)
+
+    def test_without_min_negative_numbers_are_still_allowed(self):
+        # a temperature, say: only the policy knows what is too low
+        g = Gate(policy(rules=[{"tool": "heat", "action": "allow", "limits": {"celsius": {"max": 30}}}]))
+        self.assertEqual(g.check("heat", {"celsius": -5}).outcome, ALLOW)
+
+
+class TestOnlyArgs(unittest.TestCase):
+    def setUp(self):
+        self.g = Gate(policy(rules=[{"tool": "push", "action": "allow", "only_args": ["branch", "tags"]}]))
+
+    def test_listed_arguments_are_allowed_and_not_required(self):
+        for args in ({}, {"branch": "x"}, {"branch": "x", "tags": False}):
+            with self.subTest(args=args):
+                self.assertEqual(self.g.check("push", args).outcome, ALLOW)
+
+    def test_other_argument_is_denied_and_named(self):
+        d = self.g.check("push", {"branch": "x", "force": True})
+        self.assertEqual(d.outcome, DENY)
+        self.assertIn("'force'", d.reason)
+        self.assertNotIn("'branch'", d.reason)
+
+    def test_letter_case_matters(self):
+        self.assertEqual(self.g.check("push", {"Branch": "x"}).outcome, DENY)
+
+    def test_empty_list_means_no_arguments(self):
+        g = Gate(policy(rules=[{"tool": "ping", "action": "allow", "only_args": []}]))
+        self.assertEqual(g.check("ping").outcome, ALLOW)
+        self.assertEqual(g.check("ping", {"x": 1}).outcome, DENY)
+
+
+class TestAddingRules(unittest.TestCase):
+    """What the README says about adding a rule, tried on every small policy."""
+
+    RULES = [
+        {"tool": "pay", "action": "allow"},
+        {"tool": "p*", "action": "ask"},
+        {"tool": "pay", "action": "deny", "when_args": {"amount": 7}},
+        {"tool": "pay", "action": "allow", "limits": {"amount": {"min": 1, "max": 5}}},
+        {"tool": "*", "action": "allow", "only_args": ["amount"]},
+        {"tool": "other", "action": "allow"},
+    ]
+    STRICTNESS = {ALLOW: 0, ASK: 1, DENY: 2}
+
+    def outcomes(self, rules, default):
+        g = Gate({"default": default, "rules": list(rules)})
+        calls = [("pay", {"amount": a}) for a in (-1, 3, 6, 7)] + [("pay", {"x": 1}), ("other", {}), ("none", {})]
+        return [g.check(*call) for call in calls]
+
+    def test_a_call_that_matched_a_rule_never_gets_looser(self):
+        for size in range(len(self.RULES)):
+            for rules in itertools.combinations(self.RULES, size):
+                for added, default in itertools.product(self.RULES, (ALLOW, ASK, DENY)):
+                    before = self.outcomes(rules, default)
+                    after = self.outcomes([*rules, added], default)
+                    for b, a in zip(before, after):
+                        if "tidak ada aturan" not in b.reason:
+                            self.assertGreaterEqual(self.STRICTNESS[a.outcome], self.STRICTNESS[b.outcome])
+
+    def test_a_call_without_a_rule_can_get_looser(self):
+        self.assertEqual(self.outcomes([], DENY)[5].outcome, DENY)
+        self.assertEqual(self.outcomes([{"tool": "other", "action": "allow"}], DENY)[5].outcome, ALLOW)
 
 
 class TestApproval(unittest.TestCase):

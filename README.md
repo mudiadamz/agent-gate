@@ -15,9 +15,9 @@ Setiap kali agent mau memanggil tool (bayar, hapus data, push ke git, kirim emai
 Fiturnya:
 
 - **Aturan per tool**, dengan pola nama (`delete_*`, `drop_*`) dan syarat argumen (`branch` = `main`).
-- **Batas angka**, misal pembayaran di atas Rp 100.000 harus disetujui manusia.
+- **Batas angka**, misal pembayaran di atas Rp 100.000 harus disetujui manusia, dan di bawah Rp 1 ditolak.
 - **Pemutus sirkuit**: setelah 3 kegagalan identik (tool dan argumen sama), panggilan berikutnya ditolak. Agent tidak bisa mengulang-ulang tanpa akhir. Hitungannya bisa disimpan di file, jadi proses baru tetap ingat.
-- **Audit log JSONL** yang hanya ditambah: setiap keputusan, kegagalan, dan persetujuan tercatat satu baris.
+- **Audit log JSONL** yang hanya ditambah: setiap keputusan, kegagalan, persetujuan, dan `reset` tercatat satu baris.
 - **Rantai hash** di audit log: baris yang diubah, dihapus, atau disisipkan ketahuan lewat `verify`. Dengan hash terakhir yang disimpan di tempat lain (`--head`), ujung log yang dipotong juga ketahuan.
 - **Alasan dalam Bahasa Indonesia**, nominal dalam format Rupiah (`Rp 250.000`).
 
@@ -28,7 +28,8 @@ Prompt bisa diabaikan, disalahpahami, atau dibajak lewat prompt injection. Atura
 Prinsip yang dipegang:
 
 - **Gagal tertutup.** Tool tanpa aturan ditolak (`default`: `deny`). Argumen batas hilang atau bukan angka: ditolak. Audit log tidak bisa ditulis: ditolak. State pemutus sirkuit rusak atau tidak bisa dibaca: ditolak.
-- **Yang paling ketat menang.** Kalau beberapa aturan cocok, keputusan paling ketat dipakai (`deny` > `ask` > `allow`). Menambah aturan tidak pernah melonggarkan kebijakan.
+- **Yang paling ketat menang.** Kalau beberapa aturan cocok, keputusan paling ketat dipakai (`deny` > `ask` > `allow`). Jadi untuk tool call yang sudah cocok dengan suatu aturan, menambah aturan tidak pernah melonggarkan hasilnya. Untuk tool call yang belum cocok dengan aturan mana pun, aturan baru menggantikan `default`: menambah aturan `allow` bisa membuka yang tadinya `deny`.
+- **Sebut yang boleh, bukan yang dilarang.** Aturan `allow` sebaiknya menyebut persis tool, nilai, dan argumen yang boleh. Daftar larangan selalu bisa dilewati dengan ejaan lain: `main` dilarang, `refs/heads/main` lolos.
 - **Salah ketik itu error.** Kunci yang tidak dikenal (`"acton"` bukan `"action"`) membuat kebijakan gagal dimuat, bukan diam-diam diabaikan.
 
 ## Instalasi
@@ -110,16 +111,22 @@ Di Windows PowerShell 5.1, tanda kutip di dalam `--args` perlu di-escape: `--arg
   "circuit_breaker": {"max_identical_failures": 3, "state_file": "breaker-state.json"},
   "mask_args": ["token", "password"],
   "rules": [
-    {"tool": "read_*", "action": "allow"},
+    {"tool": "read_product", "action": "allow"},
     {"tool": "check_shipping", "action": "allow"},
     {
       "tool": "pay",
       "action": "allow",
-      "limits": {"amount": {"max": 100000, "unit": "rupiah", "if_over": "ask"}}
+      "only_args": ["amount", "recipient"],
+      "limits": {"amount": {"min": 1, "max": 100000, "unit": "rupiah", "if_over": "ask"}}
     },
     {"tool": "delete_*", "action": "ask", "reason": "menghapus data selalu butuh persetujuan manusia"},
     {"tool": "drop_*", "action": "ask", "reason": "drop tabel selalu butuh persetujuan manusia"},
-    {"tool": "git_push", "action": "allow"},
+    {
+      "tool": "git_push",
+      "when_args": {"branch": ["feature/discount", "feature/checkout"]},
+      "action": "allow",
+      "only_args": ["branch"]
+    },
     {
       "tool": "git_push",
       "when_args": {"branch": ["main", "master"]},
@@ -137,12 +144,14 @@ Kunci kebijakan:
 - `audit_log`: path file JSONL, relatif terhadap folder file kebijakan.
 - `circuit_breaker.max_identical_failures`: berapa kegagalan identik sebelum diputus (bawaan 3).
 - `circuit_breaker.state_file`: path file state, relatif terhadap folder file kebijakan. Tanpa ini hitungan hanya ada di memori.
-- `mask_args`: nama argumen yang ditulis `***` di audit log.
-- `rules[]`: `tool` (nama atau pola), `action` (`allow`, `deny`, `ask`), opsional `reason`, `when_args`, `limits`, `note`.
-- `limits.<argumen>`: `max` (angka; nilai yang sama dengan batas masih boleh), `unit` (`rupiah`), `if_over` (`ask` atau `deny`, bawaan `ask`).
+- `mask_args`: nama argumen yang ditulis `***` di audit log. Huruf besar/kecil tidak berpengaruh.
+- `rules[]`: `tool` (nama atau pola), `action` (`allow`, `deny`, `ask`), opsional `reason`, `when_args`, `only_args`, `limits`, `note`. Huruf besar/kecil berpengaruh.
+- `when_args`: aturan hanya cocok kalau argumen ini ada dan nilainya persis salah satu yang ditulis. Bukan pola: `feature/*` di sini berarti teks `feature/*`.
+- `only_args`: daftar nama argumen yang boleh ada. Kalau aturan cocok tapi ada argumen lain (`force`, `currency`, `Amount`), panggilan ditolak. Dengan `@guarded`, argumen yang memakai nilai bawaan ikut dihitung.
+- `limits.<argumen>`: `max` (angka; nilai yang sama dengan batas masih boleh), `min` (opsional; di bawahnya selalu `deny`; tanpa `min`, angka negatif lolos), `unit` (`rupiah`), `if_over` (`ask` atau `deny`, bawaan `ask`).
 - `note`: keterangan bebas, di tingkat atas atau per aturan.
 
-Audit log: satu objek JSON per baris dengan `time`, `kind` (`decision`, `failure`, `approval`), `tool`, `args`, lalu `outcome` dan `reason` (keputusan), `error` dan `failure_count` (kegagalan), atau `approved` (persetujuan). Setiap baris juga punya `prev_hash`.
+Audit log: satu objek JSON per baris dengan `time`, `kind` (`decision`, `failure`, `approval`), `tool`, `args`, lalu `outcome` dan `reason` (keputusan), `error` dan `failure_count` (kegagalan), atau `approved` (persetujuan). `reset` pemutus sirkuit dicatat dengan `kind` `reset`, tanpa `tool` dan `args`; kalau ternyata gagal, menyusul baris `reset_failed` dengan `error`. Setiap baris juga punya `prev_hash`.
 
 ## Pemutus sirkuit antar-proses
 
@@ -166,7 +175,8 @@ ALLOW: diizinkan oleh aturan #2 (check_shipping)
 
 - `record --result failure` menambah hitungan, `record --result success` menghapusnya. `reset` menghapus semua hitungan, setelah manusia mengecek. Kode keluar keduanya: `0` berhasil, `3` galat.
 - **Gagal tertutup.** File state rusak, kosong, tidak bisa dibaca, atau tidak bisa ditulis: semua tool call ditolak sampai ada yang menjalankan `reset`. File yang rusak tidak dihapus, tapi dipindah ke `<state_file>.corrupt`. Masalah izin file atau folder harus dibetulkan sendiri.
-- File state yang **tidak ada** berarti belum ada kegagalan, jadi menghapus file itu sama dengan `reset`.
+- File state yang **tidak ada** berarti belum ada kegagalan, jadi **menghapus file itu juga berfungsi sebagai reset, dan tidak tercatat di audit log**. Batasi siapa yang bisa menulis ke foldernya.
+- `reset`, dari CLI maupun `gate.reset_circuit()`, dicatat dulu di audit log (kalau `audit_log` diisi) dan ikut rantai hash. Kalau log tidak bisa ditulis, tidak ada yang direset.
 - Argumen tidak ditulis ke file state, hanya SHA-256 dari tool dan argumennya. Argumen di `mask_args` tidak ikut di-hash, jadi dua panggilan yang hanya beda `token` dihitung sama.
 - Di sebelahnya ada file `<state_file>.lock`, untuk mengunci antar-proses. Biarkan saja.
 
@@ -212,11 +222,31 @@ Output asli dari satu kali jalan ada di [`docs/demo.txt`](docs/demo.txt).
 ## Batasan
 
 - Tanpa `state_file`, hitungan pemutus sirkuit hanya ada di memori satu objek `Gate`.
-- Pemutus sirkuit menghentikan pengulangan, bukan agent yang berniat jahat: siapa pun yang bisa menulis file state atau menjalankan `reset` bisa menghapus hitungannya. `reset` juga belum tercatat di audit log.
+- Pemutus sirkuit menghentikan pengulangan, bukan agent yang berniat jahat: siapa pun yang bisa menulis file state atau menjalankan `reset` bisa menghapus hitungannya. `reset` tercatat di audit log, menghapus file state tidak.
 - Beberapa proses yang memanggil tool yang sama secara bersamaan bisa melewati batas sedikit, karena kegagalan baru dihitung setelah tool selesai.
 - "Hanya ditambah" artinya kode ini hanya membuka log dengan mode append. Sistem operasi tidak mencegah orang lain mengubah file itu; rantai hash membuat sebagian besar perubahan ketahuan, bukan mustahil.
-- `mask_args` hanya menyamarkan argumen tingkat atas, bukan yang bersarang.
+- `mask_args` hanya menyamarkan argumen tingkat atas, bukan yang bersarang, dan hanya nama yang ditulis di situ. Rahasia di argumen lain (misal `api_key`) tetap tercatat.
+- Contoh kebijakan tidak membatasi `recipient`: pembayaran sampai Rp 100.000 boleh ke siapa saja.
 - Gate hanya melindungi tool yang benar-benar dibungkus. Tool yang dipanggil agent tanpa lewat gerbang tidak terlindungi.
+
+## Perubahan di v0.5.0
+
+**Kalau kamu menyalin `examples/policy.json` dari v0.4.0 atau sebelumnya, perbarui salinanmu.** Contoh lama punya lubang: hanya `main` dan `master` yang perlu persetujuan, branch lain semuanya lolos, dan `pay` hanya punya batas atas. Memperbarui kodenya saja tidak menutup lubang di kebijakanmu. Contoh asli:
+
+```console
+$ python -m agent_gate check --policy examples/policy.json --tool pay --args '{"amount": -5000000}'
+ALLOW: diizinkan oleh aturan #3 (pay)                                   # v0.4.0
+DENY: amount -Rp 5.000.000 di bawah minimum Rp 1 (aturan #3)            # v0.5.0
+$ python -m agent_gate check --policy examples/policy.json --tool git_push --args '{"branch": "refs/heads/main"}'
+ALLOW: diizinkan oleh aturan #6 (git_push)                              # v0.4.0
+DENY: tidak ada aturan yang cocok untuk tool 'git_push' dengan argumen ini; default: deny   # v0.5.0
+```
+
+- Contoh kebijakan sekarang menyebut yang boleh: branch `feature/discount` dan `feature/checkout`, tool `read_product` (bukan `read_*`), `pay` mulai dari Rp 1 dan hanya dengan argumen `amount` dan `recipient`. Tambahkan branch dan tool milikmu sendiri.
+- Kunci baru: `limits.<argumen>.min` dan `only_args`. Kebijakan lama tetap bisa dimuat dan hasilnya sama.
+- `reset` tercatat di audit log dengan `kind` baru: `reset` dan `reset_failed`. `gate.reset_circuit()` sekarang memunculkan `OSError` kalau log tidak bisa ditulis.
+- `mask_args` tidak lagi membedakan huruf besar/kecil: `Token` dan `PASSWORD` dulu tercatat apa adanya.
+- Angka yang sangat besar (mulai sekitar 10^26) dulu membuat `check()` error tanpa tercatat, sekarang mendapat keputusan.
 
 ## Perubahan di v0.2.0
 
@@ -235,5 +265,7 @@ MIT. Lihat [LICENSE](LICENSE).
 Since v0.3.0 each audit line carries the SHA-256 of the previous one; `python -m agent_gate verify <logfile>` exits 0 if the chain is intact, 1 if broken (naming the line), 3 on errors.
 
 Since v0.4.0 `verify --head <hash>` compares the log with a last hash you kept elsewhere, so a cut-off or edited end is detected too (exit 1; a malformed hash exits 3). With `circuit_breaker.state_file` the failure counts survive restarts and are shared by processes; `record` and `reset` update them from the CLI. An unreadable or corrupt state file means deny.
+
+v0.5.0 fixes holes in `examples/policy.json`: it allowed `git_push` to `refs/heads/main` or to no branch at all, and negative payments. The example now names what is allowed. **If you copied the old example, update your copy**: upgrading the code does not change your policy. New keys: `min` in `limits`, and `only_args` (any other argument means deny). A circuit breaker `reset` is now written to the audit log; deleting the state file also resets it and is not logged.
 
 v0.2.0 renamed the project from `agent-gerbang` and every identifier and policy key to English (`Gerbang.periksa` -> `Gate.check`, `izinkan/tolak/minta_persetujuan` -> `allow/deny/ask`, ...). The old names are gone: this is a breaking change for v0.1.0 policies and code.

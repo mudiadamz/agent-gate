@@ -1,15 +1,19 @@
 
 == 1. check() langsung
-read_product({"id": 42}) -> ALLOW: diizinkan oleh aturan #1 (read_*)
+read_product({"id": 42}) -> ALLOW: diizinkan oleh aturan #1 (read_product)
 pay({"amount": 50000, "recipient": "courier"}) -> ALLOW: diizinkan oleh aturan #3 (pay)
 pay({"amount": 100000, "recipient": "courier"}) -> ALLOW: diizinkan oleh aturan #3 (pay)
 pay({"amount": 250000, "recipient": "supplier"}) -> ASK: amount Rp 250.000 melebihi batas Rp 100.000 (aturan #3)
+pay({"amount": -250000, "recipient": "supplier"}) -> DENY: amount -Rp 250.000 di bawah minimum Rp 1 (aturan #3)
+pay({"amount": 100000, "recipient": "supplier", "currency": "USD"}) -> DENY: argumen 'currency' tidak ada di 'only_args' (aturan #3)
 delete_customer({"id": 7}) -> ASK: menghapus data selalu butuh persetujuan manusia (aturan #4)
 drop_table({"name": "orders"}) -> ASK: drop tabel selalu butuh persetujuan manusia (aturan #5)
 git_push({"branch": "feature/discount"}) -> ALLOW: diizinkan oleh aturan #6 (git_push)
 git_push({"branch": "main"}) -> ASK: push ke main selalu butuh persetujuan manusia (aturan #7)
+git_push({"branch": "refs/heads/main"}) -> DENY: tidak ada aturan yang cocok untuk tool 'git_push' dengan argumen ini; default: deny
+git_push({}) -> DENY: tidak ada aturan yang cocok untuk tool 'git_push' dengan argumen ini; default: deny
 send_mass_email({"to": "all_customers"}) -> DENY: agent tidak boleh mengirim email massal (aturan #8)
-format_disk({}) -> DENY: tidak ada aturan untuk tool 'format_disk'; default: deny
+format_disk({}) -> DENY: tidak ada aturan yang cocok untuk tool 'format_disk' dengan argumen ini; default: deny
 
 == 2. @guarded dengan penyetuju manusia (disimulasikan: menolak di atas Rp 200.000)
 pay(75000) -> terbayar ke supplier
@@ -43,14 +47,14 @@ ALLOW: diizinkan oleh aturan #2 (check_shipping)
 exit 0
 
 == 5. Audit log (JSONL, hanya ditambah)
-per kind: approval=2, decision=21, failure=3
-contoh baris: {"time": "2026-12-22T14:05:21+04:00", "kind": "decision", "tool": "pay", "args": {"amount": 250000, "recipient": "supplier"}, "outcome": "ask", "reason": "amount Rp 250.000 melebihi batas Rp 100.000 (aturan #3)", "prev_hash": "d4cad5cf1d8251e4afc91f35ee16721495abc51521c83293a3bbd3da7ae77185"}
-Selesai: 26 baris tercatat di audit log.
+per kind: approval=2, decision=25, failure=3, reset=1
+contoh baris: {"time": "2026-12-22T15:36:04+04:00", "kind": "decision", "tool": "pay", "args": {"amount": 250000, "recipient": "supplier"}, "outcome": "ask", "reason": "amount Rp 250.000 melebihi batas Rp 100.000 (aturan #3)", "prev_hash": "4656abdd05d148c2af9abe7ccd0303f195965ad7cb334ec6a567c7ea3b566229"}
+Selesai: 31 baris tercatat di audit log.
 
 == 6. Rantai hash: ada yang mengubah audit log
 $ python -m agent_gate verify audit.jsonl
-UTUH: 26 baris berantai
-hash baris terakhir: ef74c6a8dfdb1cd2fc2946ffe8ab00dfdfd3e392e02426c9682786e63b066f0f
+UTUH: 31 baris berantai
+hash baris terakhir: 1b7957270a5555d34d38169fdbdd919211442f8c3929826aaade98f8e85dacaf
 exit 0
    [baris 4 diubah diam-diam: amount 250000 -> 25000]
 $ python -m agent_gate verify audit.jsonl
@@ -60,9 +64,9 @@ exit 1
 == 7. Ujung log dipotong: ketahuan dengan hash yang disimpan di tempat lain
    [2 baris terakhir dihapus]
 $ python -m agent_gate verify audit.jsonl
-UTUH: 24 baris berantai
-hash baris terakhir: 7172c8fb39ac74f844cdd8c59f04d5a002a8f84d6deae921df719c8c24053b3a
+UTUH: 29 baris berantai
+hash baris terakhir: 5ad0fec112a6ccf44072a1cf0ad257938ab6b8a2b5b57235c4a57c145045b8c2
 exit 0
-$ python -m agent_gate verify audit.jsonl --head ef74c6a8dfdb1cd2fc2946ffe8ab00dfdfd3e392e02426c9682786e63b066f0f
-RUSAK: hash simpanan tidak ada di log: ada baris yang dipotong sesudah baris 24, baris 24 (terakhir) diubah, atau seluruh rantai dihitung ulang
+$ python -m agent_gate verify audit.jsonl --head 1b7957270a5555d34d38169fdbdd919211442f8c3929826aaade98f8e85dacaf
+RUSAK: hash simpanan tidak ada di log: ada baris yang dipotong sesudah baris 29, baris 29 (terakhir) diubah, atau seluruh rantai dihitung ulang
 exit 1

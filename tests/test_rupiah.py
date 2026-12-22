@@ -21,6 +21,11 @@ class TestFormatRupiah(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(format_rupiah(value), expected)
 
+    def test_huge_numbers(self):
+        self.assertEqual(format_rupiah(10**30), "Rp 1" + ".000" * 10)
+        self.assertEqual(format_rupiah(10**30 + 1), "Rp 1" + ".000" * 9 + ".001")  # no rounding
+        self.assertEqual(format_rupiah(-1e300), "-Rp 1" + ".000" * 100)
+
     def test_non_numbers_are_rejected(self):
         for value in ["1000", None, True, float("nan"), float("inf")]:
             with self.subTest(value=value):
