@@ -28,5 +28,15 @@ fungsi benar-benar dijalankan 3 kali dari 5 percobaan
 
 == 4. Audit log (JSONL, hanya ditambah)
 per kind: approval=2, decision=18, failure=3
-contoh baris: {"time": "2026-12-21T16:39:38+04:00", "kind": "decision", "tool": "pay", "args": {"amount": 250000, "recipient": "supplier"}, "outcome": "ask", "reason": "amount Rp 250.000 melebihi batas Rp 100.000 (aturan #3)"}
+contoh baris: {"time": "2026-12-22T10:02:24+04:00", "kind": "decision", "tool": "pay", "args": {"amount": 250000, "recipient": "supplier"}, "outcome": "ask", "reason": "amount Rp 250.000 melebihi batas Rp 100.000 (aturan #3)", "prev_hash": "852b8faeb7e9680518caf0ab1fad25efc59ea43dec00123c581788ce522315c2"}
 Selesai: 23 baris tercatat di audit log.
+
+== 5. Rantai hash: ada yang mengubah audit log
+$ python -m agent_gate verify audit.jsonl
+UTUH: 23 baris berantai
+hash baris terakhir: 0ac581c4fbfee008d147f85ef8367be08f8835063fc0ccdbdbbb86f584a4dc6d
+exit 0
+   [baris 4 diubah diam-diam: amount 250000 -> 25000]
+$ python -m agent_gate verify audit.jsonl
+RUSAK: rantai putus di baris 5: hash baris 4 tidak cocok (baris 4 diubah, atau ada baris yang dihapus, disisipkan, atau dipindah)
+exit 1

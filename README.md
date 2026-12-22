@@ -18,6 +18,7 @@ Fiturnya:
 - **Batas angka**, misal pembayaran di atas Rp 100.000 harus disetujui manusia.
 - **Pemutus sirkuit**: setelah 3 kegagalan identik (tool dan argumen sama), panggilan berikutnya ditolak. Agent tidak bisa mengulang-ulang tanpa akhir.
 - **Audit log JSONL** yang hanya ditambah: setiap keputusan, kegagalan, dan persetujuan tercatat satu baris.
+- **Rantai hash** di audit log: baris yang diubah, dihapus, atau disisipkan ketahuan lewat `verify`.
 - **Alasan dalam Bahasa Indonesia**, nominal dalam format Rupiah (`Rp 250.000`).
 
 ## Kenapa?
@@ -140,7 +141,26 @@ Kunci kebijakan:
 - `limits.<argumen>`: `max` (angka; nilai yang sama dengan batas masih boleh), `unit` (`rupiah`), `if_over` (`ask` atau `deny`, bawaan `ask`).
 - `note`: keterangan bebas, di tingkat atas atau per aturan.
 
-Audit log: satu objek JSON per baris dengan `time`, `kind` (`decision`, `failure`, `approval`), `tool`, `args`, lalu `outcome` dan `reason` (keputusan), `error` dan `failure_count` (kegagalan), atau `approved` (persetujuan).
+Audit log: satu objek JSON per baris dengan `time`, `kind` (`decision`, `failure`, `approval`), `tool`, `args`, lalu `outcome` dan `reason` (keputusan), `error` dan `failure_count` (kegagalan), atau `approved` (persetujuan). Setiap baris juga punya `prev_hash`.
+
+## Rantai hash audit log
+
+Setiap baris membawa `prev_hash`: SHA-256 dari canonical JSON baris sebelumnya (baris pertama log baru: 64 angka nol). Kalau satu baris diubah, hash di baris berikutnya tidak cocok lagi.
+
+```sh
+python -m agent_gate verify audit.jsonl
+# RUSAK: rantai putus di baris 5: hash baris 4 tidak cocok (baris 4 diubah, atau ...)
+```
+
+Kode keluar: `0` utuh, `1` rusak (nomor barisnya disebut), `3` galat (misal file tidak ada). Dari Python: `verify(path)` mengembalikan `VerifyResult` (`ok`, `status`, `line`, `reason`, `head`).
+
+Log lama tanpa hash tetap bisa dibaca: hasilnya `TANPA RANTAI` dengan kode `0`, bukan rusak. Baris baru di log lama memulai rantai dari baris lama yang terakhir.
+
+Yang **tidak** terdeteksi:
+
+- Baris terakhir yang diubah, atau baris yang dipotong dari ujung log. Simpan `hash baris terakhir` yang dicetak `verify` di tempat lain, lalu bandingkan.
+- Penyerang yang menghitung ulang seluruh rantai, atau menghapus semua hash (hasilnya `TANPA RANTAI`). Hash ini tidak memakai kunci rahasia.
+- Perubahan pada baris lama tanpa hash, kecuali yang terakhir sebelum rantai dimulai.
 
 ## Demo
 
@@ -153,7 +173,7 @@ Output asli dari satu kali jalan ada di [`docs/demo.txt`](docs/demo.txt).
 ## Batasan
 
 - Hitungan pemutus sirkuit hanya ada di memori satu objek `Gate`; CLI tidak mengingatnya antar-panggilan.
-- "Hanya ditambah" artinya kode ini hanya membuka log dengan mode append. Sistem operasi tidak mencegah orang lain mengubah file itu.
+- "Hanya ditambah" artinya kode ini hanya membuka log dengan mode append. Sistem operasi tidak mencegah orang lain mengubah file itu; rantai hash membuat sebagian besar perubahan ketahuan, bukan mustahil.
 - `mask_args` hanya menyamarkan argumen tingkat atas, bukan yang bersarang.
 - Gate hanya melindungi tool yang benar-benar dibungkus. Tool yang dipanggil agent tanpa lewat gerbang tidak terlindungi.
 
@@ -170,5 +190,7 @@ MIT. Lihat [LICENSE](LICENSE).
 ## English summary
 
 `agent-gate` is a tiny, dependency-free Python policy gate for AI agent tool calls. A JSON policy maps tools (with glob patterns and argument conditions) to `allow`, `deny` or `ask` (a human must approve), with numeric limits (e.g. payments over Rp 100.000 need approval), a circuit breaker that blocks a call after 3 identical failures, and an append-only JSONL audit log. It fails closed: unknown tools, missing or non-numeric limit arguments, and an unwritable audit log all mean deny; the strictest matching rule wins; unknown policy keys are errors. Use it as `Gate(policy).check(tool, args)`, as the `@guarded` decorator, or from the CLI (`python -m agent_gate check --policy policy.json --tool pay --args '{"amount": 250000}'`, exit 0 allow / 1 deny / 2 ask / 3 error). Reasons and error messages are in Bahasa Indonesia, amounts in Rupiah format.
+
+Since v0.3.0 each audit line carries the SHA-256 of the previous one; `python -m agent_gate verify <logfile>` exits 0 if the chain is intact, 1 if broken (naming the line), 3 on errors.
 
 v0.2.0 renamed the project from `agent-gerbang` and every identifier and policy key to English (`Gerbang.periksa` -> `Gate.check`, `izinkan/tolak/minta_persetujuan` -> `allow/deny/ask`, ...). The old names are gone: this is a breaking change for v0.1.0 policies and code.

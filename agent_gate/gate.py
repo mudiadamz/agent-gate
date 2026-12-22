@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 
+from . import chain as _chain
 from . import policy as _policy
 from .policy import ALLOW, ASK, DENY
 from .rupiah import format_number, format_rupiah
@@ -195,9 +196,8 @@ class Gate:
             "args": self._mask(args),
             **extra,
         }
-        text = json.dumps(line, ensure_ascii=False, default=repr) + "\n"
-        with self._lock, open(self.audit_log, "a", encoding="utf-8") as f:
-            f.write(text)
+        with self._lock:
+            _chain.append(self.audit_log, line)
 
 
 def guarded(gate, tool=None, approver=None):

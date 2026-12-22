@@ -12,6 +12,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from agent_gate import BlockedByGate, Gate, guarded  # noqa: E402
+from agent_gate.__main__ import main as cli  # noqa: E402
 
 POLICY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "policy.json")
 
@@ -86,6 +87,18 @@ def main():
         print("per kind: " + ", ".join(f"{k}={n}" for k, n in sorted(kinds.items())))
         print("contoh baris: " + json.dumps(lines[3], ensure_ascii=False))
         print(f"Selesai: {len(lines)} baris tercatat di audit log.")
+
+        heading("5. Rantai hash: ada yang mengubah audit log")
+        print("$ python -m agent_gate verify audit.jsonl")
+        print(f"exit {cli(['verify', log])}")
+        with open(log, encoding="utf-8") as f:
+            raw = f.readlines()
+        raw[3] = raw[3].replace("250000", "25000")
+        with open(log, "w", encoding="utf-8") as f:
+            f.writelines(raw)
+        print("   [baris 4 diubah diam-diam: amount 250000 -> 25000]")
+        print("$ python -m agent_gate verify audit.jsonl")
+        print(f"exit {cli(['verify', log])}")
 
 
 if __name__ == "__main__":
