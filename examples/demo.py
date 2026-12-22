@@ -1,18 +1,21 @@
 """Demo: an "agent" for an online shop makes tool calls; the gate decides.
 
 Run from the repo root:  python examples/demo.py
-The audit log goes to a temporary folder, so the demo leaves no files behind.
+The policy is copied to a temporary folder. Its audit log and circuit breaker
+state land next to it, so the demo leaves no files behind.
 """
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
 
-from agent_gate import BlockedByGate, Gate, guarded  # noqa: E402
-from agent_gate.__main__ import main as cli  # noqa: E402
+from agent_gate import BlockedByGate, Gate, guarded, verify  # noqa: E402
 
 POLICY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "policy.json")
 
@@ -22,10 +25,21 @@ def heading(text):
     print(f"== {text}")
 
 
+def run_cli(folder, *argv):
+    """Run the CLI as a new process in that folder; print the command and what it said."""
+    shown = " ".join(f"'{a}'" if " " in a or '"' in a else a for a in argv)
+    print(f"$ python -m agent_gate {shown}")
+    r = subprocess.run([sys.executable, "-m", "agent_gate", *argv], cwd=folder,
+                       env={**os.environ, "PYTHONPATH": ROOT}, capture_output=True, text=True)
+    print(f"{r.stdout}{r.stderr}exit {r.returncode}")
+    return r
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        log = os.path.join(tmp, "audit.jsonl")
-        gate = Gate(POLICY, audit_log=log)
+        policy = shutil.copy(POLICY, tmp)
+        gate = Gate(policy)
+        log = gate.audit_log
 
         heading("1. check() langsung")
         calls = [
@@ -78,7 +92,19 @@ def main():
                 print(f"percobaan {attempt}: gagal: {e}")
         print(f"fungsi benar-benar dijalankan {attempts['n']} kali dari 5 percobaan")
 
-        heading("4. Audit log (JSONL, hanya ditambah)")
+        heading("4. Proses baru masih ingat (state pemutus sirkuit di file)")
+        check = ("check", "--policy", "policy.json", "--tool", "check_shipping",
+                 "--args", '{"city": "Bandung"}')
+        run_cli(tmp, *check)
+        with open(gate.state_file, "w", encoding="utf-8") as f:
+            f.write("{rusak")
+        print("   [file state dirusak]")
+        run_cli(tmp, *check)
+        print("   [manusia sudah mengecek, lalu mereset]")
+        run_cli(tmp, "reset", "--policy", "policy.json")
+        run_cli(tmp, *check)
+
+        heading("5. Audit log (JSONL, hanya ditambah)")
         with open(log, encoding="utf-8") as f:
             lines = [json.loads(line) for line in f]
         kinds = {}
@@ -88,17 +114,25 @@ def main():
         print("contoh baris: " + json.dumps(lines[3], ensure_ascii=False))
         print(f"Selesai: {len(lines)} baris tercatat di audit log.")
 
-        heading("5. Rantai hash: ada yang mengubah audit log")
-        print("$ python -m agent_gate verify audit.jsonl")
-        print(f"exit {cli(['verify', log])}")
+        heading("6. Rantai hash: ada yang mengubah audit log")
+        run_cli(tmp, "verify", "audit.jsonl")
+        head = verify(log).head  # kept somewhere else
         with open(log, encoding="utf-8") as f:
             raw = f.readlines()
-        raw[3] = raw[3].replace("250000", "25000")
-        with open(log, "w", encoding="utf-8") as f:
-            f.writelines(raw)
+
+        def rewrite_log(lines):
+            with open(log, "w", encoding="utf-8") as f:
+                f.writelines(lines)
+
+        rewrite_log(raw[:3] + [raw[3].replace("250000", "25000")] + raw[4:])
         print("   [baris 4 diubah diam-diam: amount 250000 -> 25000]")
-        print("$ python -m agent_gate verify audit.jsonl")
-        print(f"exit {cli(['verify', log])}")
+        run_cli(tmp, "verify", "audit.jsonl")
+
+        heading("7. Ujung log dipotong: ketahuan dengan hash yang disimpan di tempat lain")
+        rewrite_log(raw[:-2])
+        print("   [2 baris terakhir dihapus]")
+        run_cli(tmp, "verify", "audit.jsonl")
+        run_cli(tmp, "verify", "audit.jsonl", "--head", head)
 
 
 if __name__ == "__main__":

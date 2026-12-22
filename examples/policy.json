@@ -2,7 +2,7 @@
   "note": "Contoh kebijakan untuk agent toko online. Aturan paling ketat yang cocok selalu menang.",
   "default": "deny",
   "audit_log": "audit.jsonl",
-  "circuit_breaker": {"max_identical_failures": 3},
+  "circuit_breaker": {"max_identical_failures": 3, "state_file": "breaker-state.json"},
   "mask_args": ["token", "password"],
   "rules": [
     {"tool": "read_*", "action": "allow"},

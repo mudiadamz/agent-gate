@@ -2,23 +2,19 @@
 
 prev_hash = sha256 over the canonical JSON of the previous line, or GENESIS on
 the first line of a new log. verify() finds edited, removed, inserted and moved
-lines. It cannot see lines cut from the end, or a chain that was recomputed
-from the changed line on: for that, keep the head hash somewhere else.
+lines. On its own it cannot see lines cut from the end, an edited last line, or
+a chain that was recomputed from the changed line on: for that, keep the head
+hash somewhere else and pass it as verify(path, head=...).
 """
 
-import contextlib
 import hashlib
 import json
 import os
-import time
+import re
 from dataclasses import dataclass
 from typing import Optional
 
-try:
-    import msvcrt
-except ImportError:
-    import fcntl
-    msvcrt = None
+from .filelock import locked
 
 PREV_HASH = "prev_hash"
 GENESIS = "0" * 64
@@ -28,9 +24,6 @@ BROKEN = "broken"
 UNCHAINED = "unchained"
 
 _BLOCK = 8192
-_LOCK_TIMEOUT = 10  # seconds
-# Windows locks are mandatory, so lock one byte far away from the log's content.
-_LOCK_OFFSET = 2**31 - 2
 
 
 @dataclass(frozen=True)
@@ -38,9 +31,12 @@ class VerifyResult:
     status: str                   # intact | broken | unchained (no line has a hash)
     chained: int                  # lines with a hash (when broken: before the break)
     unchained: int                # older lines without a hash, before the chain
-    line: Optional[int] = None    # where the chain breaks, counted from 1
+    line: Optional[int] = None    # where the chain breaks, counted from 1; the
+                                  # last line when only the kept head is missing
     reason: Optional[str] = None  # Bahasa Indonesia, only when broken
     head: Optional[str] = None    # hash of the last line, unless broken
+    head_line: Optional[int] = None   # the line the kept head belongs to
+    after_head: Optional[int] = None  # lines after it, which it does not cover
 
     @property
     def ok(self):
@@ -74,40 +70,6 @@ def _hash_raw(raw):
 # --- writing ------------------------------------------------------------
 
 
-def _try_lock(fd):
-    if msvcrt:
-        os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
-        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-    else:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
-def _unlock(fd):
-    if msvcrt:
-        os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
-        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-    else:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-
-
-@contextlib.contextmanager
-def _locked(f):
-    """Lock an unbuffered file across processes; OSError after the timeout."""
-    deadline = time.monotonic() + _LOCK_TIMEOUT
-    while True:
-        try:
-            _try_lock(f.fileno())
-            break
-        except OSError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(0.01)
-    try:
-        yield
-    finally:
-        _unlock(f.fileno())
-
-
 def _read_tail(f):
     """The last non-blank line, and whether the file ends in the middle of a line."""
     position = f.seek(0, os.SEEK_END)
@@ -131,7 +93,7 @@ def _read_tail(f):
 
 def append(path, entry):
     """Append one entry (a dict) to the log, linked to the line before it."""
-    with open(path, "a+b", buffering=0) as f, _locked(f):
+    with open(path, "a+b", buffering=0) as f, locked(f):
         last, partial = _read_tail(f)
         entry = {**entry, PREV_HASH: _hash_raw(last) if last else GENESIS}
         text = json.dumps(entry, ensure_ascii=False, default=repr) + "\n"
@@ -143,15 +105,30 @@ def append(path, entry):
 # --- verifying ----------------------------------------------------------
 
 
-def verify(path):
-    """Check the chain of a log file. Raises OSError if it can't be read."""
-    with open(path, "rb", buffering=0) as f, _locked(f):
+def _normalize_head(head):
+    head = head.strip().lower()
+    if not re.fullmatch("[0-9a-f]{64}", head):
+        raise ValueError("hash harus berupa 64 digit heksadesimal (SHA-256)")
+    return head
+
+
+def verify(path, head=None):
+    """Check the chain of a log file. Raises OSError if it can't be read.
+
+    head: the hash of the last line, kept elsewhere from an earlier verify().
+    The log may have grown since, so it has to belong to some line, not to the
+    last one. Raises ValueError if it is not a SHA-256 hash.
+    """
+    if head is not None:
+        head = _normalize_head(head)
+    with open(path, "rb", buffering=0) as f, locked(f):
         # Lines added from here on are left out, so none is read half-written.
         size = f.seek(0, os.SEEK_END)
 
     chained = unchained = 0
     previous_hash = None
     previous_number = None
+    head_line = after_head = None
 
     def broken(number, reason):
         return VerifyResult(BROKEN, chained, unchained, number, reason)
@@ -186,6 +163,17 @@ def verify(path):
                 unchained += 1
             previous_hash = _hash_object(entry)
             previous_number = number
+            if previous_hash == head:
+                head_line, after_head = number, 0
+            elif head_line is not None:
+                after_head += 1
 
+    if head is not None and head_line is None:
+        if previous_number is None:
+            return broken(None, "hash simpanan tidak ada di log: log kosong, semua baris sudah dihapus")
+        return broken(previous_number, "hash simpanan tidak ada di log: ada baris yang dipotong sesudah "
+                                       f"baris {previous_number}, baris {previous_number} (terakhir) diubah, "
+                                       "atau seluruh rantai dihitung ulang")
     status = UNCHAINED if unchained and not chained else INTACT
-    return VerifyResult(status, chained, unchained, head=previous_hash)
+    return VerifyResult(status, chained, unchained, head=previous_hash,
+                        head_line=head_line, after_head=after_head)

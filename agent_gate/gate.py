@@ -1,6 +1,7 @@
 """The gate: one decision per tool call, every decision written to the audit log."""
 
 import functools
+import hashlib
 import inspect
 import json
 import math
@@ -12,6 +13,7 @@ from fnmatch import fnmatchcase
 
 from . import chain as _chain
 from . import policy as _policy
+from .breaker import FileCounts, MemoryCounts
 from .policy import ALLOW, ASK, DENY
 from .rupiah import format_number, format_rupiah
 
@@ -61,15 +63,21 @@ def _format(value, unit):
 
 
 class Gate:
-    def __init__(self, policy, audit_log=None):
+    def __init__(self, policy, audit_log=None, state_file=None):
         data, base = _policy.load(policy)
         self._rules = data["rules"]
         self._default = data.get("default", DENY)
-        self._max_failures = data.get("circuit_breaker", {}).get("max_identical_failures", 3)
+        breaker = data.get("circuit_breaker", {})
+        self._max_failures = breaker.get("max_identical_failures", 3)
         self._masked = set(data.get("mask_args", []))
         log = audit_log if audit_log is not None else data.get("audit_log")
         self.audit_log = os.path.join(base, log) if log else None
-        self._failures = {}
+        if state_file is None:
+            state_file = breaker.get("state_file")
+        else:
+            _policy.check_state_file(state_file)
+        self.state_file = os.path.join(base, state_file) if state_file else None
+        self._failures = FileCounts(self.state_file) if self.state_file else MemoryCounts()
         self._lock = threading.Lock()
 
     # --- deciding -------------------------------------------------------
@@ -91,8 +99,13 @@ class Gate:
         return decision
 
     def _circuit(self, tool, args):
-        with self._lock:
-            failures = self._failures.get(self._call_key(tool, args), 0)
+        try:
+            with self._lock:
+                failures = self._failures.get(self._call_key(tool, args))
+        except OSError as e:
+            # Unknown number of failures: assume too many.
+            return Decision(DENY, f"status pemutus sirkuit tidak bisa dipakai ({e.strerror or e}); "
+                                  "tool call ditolak, perlu dicek manusia")
         if failures >= self._max_failures:
             return Decision(
                 DENY,
@@ -154,28 +167,40 @@ class Gate:
 
     # --- circuit breaker --------------------------------------------------
 
-    @staticmethod
-    def _call_key(tool, args):
-        return json.dumps([tool, args], sort_keys=True, default=repr)
+    def _call_key(self, tool, args):
+        if not self.state_file:
+            return json.dumps([tool, args], sort_keys=True, default=repr)
+        # Arguments don't belong on disk, so the state file gets a hash. Masked
+        # ones are left out even of that: a short password can be guessed from it.
+        text = json.dumps([tool, self._mask(args)], sort_keys=True, default=repr)
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     def record_failure(self, tool, args=None, error=None):
-        """Record a failed call. After N identical failures, check says deny."""
+        """Record a failed call and return its count. After N identical failures, check says deny.
+
+        Raises OSError if the count or the audit line can't be written. This gate
+        keeps an unsaved failure and saves it with its next call.
+        """
         args = args or {}
-        with self._lock:
-            key = self._call_key(tool, args)
-            self._failures[key] = self._failures.get(key, 0) + 1
-            count = self._failures[key]
-        self._write("failure", tool, args, error=repr(error) if error is not None else None,
-                    failure_count=count)
+        count = None
+        try:
+            with self._lock:
+                count = self._failures.add(self._call_key(tool, args))
+        finally:
+            self._write("failure", tool, args, error=repr(error) if error is not None else None,
+                        failure_count=count)
+        return count
 
     def record_success(self, tool, args=None):
+        """Forget the failures of this call. Raises OSError if that can't be saved."""
         with self._lock:
-            self._failures.pop(self._call_key(tool, args or {}), None)
+            self._failures.remove(self._call_key(tool, args or {}))
 
     def record_approval(self, tool, args, approved):
         self._write("approval", tool, args, approved=bool(approved))
 
     def reset_circuit(self):
+        """Forget all failures, for a human who checked them. Also repairs a corrupt state file."""
         with self._lock:
             self._failures.clear()
 
@@ -236,7 +261,12 @@ def guarded(gate, tool=None, approver=None):
             except Exception as e:
                 gate.record_failure(name, args, e)
                 raise
-            gate.record_success(name, args)
+            try:
+                gate.record_success(name, args)
+            except OSError:
+                # The tool did run, so its result counts. The old failures stay,
+                # and check says deny for as long as the state can't be used.
+                pass
             return result
 
         return guarded_call

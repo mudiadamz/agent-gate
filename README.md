@@ -16,9 +16,9 @@ Fiturnya:
 
 - **Aturan per tool**, dengan pola nama (`delete_*`, `drop_*`) dan syarat argumen (`branch` = `main`).
 - **Batas angka**, misal pembayaran di atas Rp 100.000 harus disetujui manusia.
-- **Pemutus sirkuit**: setelah 3 kegagalan identik (tool dan argumen sama), panggilan berikutnya ditolak. Agent tidak bisa mengulang-ulang tanpa akhir.
+- **Pemutus sirkuit**: setelah 3 kegagalan identik (tool dan argumen sama), panggilan berikutnya ditolak. Agent tidak bisa mengulang-ulang tanpa akhir. Hitungannya bisa disimpan di file, jadi proses baru tetap ingat.
 - **Audit log JSONL** yang hanya ditambah: setiap keputusan, kegagalan, dan persetujuan tercatat satu baris.
-- **Rantai hash** di audit log: baris yang diubah, dihapus, atau disisipkan ketahuan lewat `verify`.
+- **Rantai hash** di audit log: baris yang diubah, dihapus, atau disisipkan ketahuan lewat `verify`. Dengan hash terakhir yang disimpan di tempat lain (`--head`), ujung log yang dipotong juga ketahuan.
 - **Alasan dalam Bahasa Indonesia**, nominal dalam format Rupiah (`Rp 250.000`).
 
 ## Kenapa?
@@ -27,7 +27,7 @@ Prompt bisa diabaikan, disalahpahami, atau dibajak lewat prompt injection. Atura
 
 Prinsip yang dipegang:
 
-- **Gagal tertutup.** Tool tanpa aturan ditolak (`default`: `deny`). Argumen batas hilang atau bukan angka: ditolak. Audit log tidak bisa ditulis: ditolak.
+- **Gagal tertutup.** Tool tanpa aturan ditolak (`default`: `deny`). Argumen batas hilang atau bukan angka: ditolak. Audit log tidak bisa ditulis: ditolak. State pemutus sirkuit rusak atau tidak bisa dibaca: ditolak.
 - **Yang paling ketat menang.** Kalau beberapa aturan cocok, keputusan paling ketat dipakai (`deny` > `ask` > `allow`). Menambah aturan tidak pernah melonggarkan kebijakan.
 - **Salah ketik itu error.** Kunci yang tidak dikenal (`"acton"` bukan `"action"`) membuat kebijakan gagal dimuat, bukan diam-diam diabaikan.
 
@@ -95,7 +95,7 @@ Kode keluar:
 - `2` ask
 - `3` galat (kebijakan rusak, `--args` bukan JSON, argumen CLI salah)
 
-Apa pun selain `0` berarti: jangan jalankan tool. Opsi `--audit PATH` menimpa `audit_log` dari kebijakan.
+Apa pun selain `0` berarti: jangan jalankan tool. Opsi `--audit PATH` menimpa `audit_log` dari kebijakan, `--state PATH` menimpa `circuit_breaker.state_file`. Path relatif dihitung dari folder file kebijakan.
 
 Di Windows PowerShell 5.1, tanda kutip di dalam `--args` perlu di-escape: `--args '{\"amount\": 250000}'`. PowerShell 7.3 ke atas tidak perlu.
 
@@ -107,7 +107,7 @@ Di Windows PowerShell 5.1, tanda kutip di dalam `--args` perlu di-escape: `--arg
 {
   "default": "deny",
   "audit_log": "audit.jsonl",
-  "circuit_breaker": {"max_identical_failures": 3},
+  "circuit_breaker": {"max_identical_failures": 3, "state_file": "breaker-state.json"},
   "mask_args": ["token", "password"],
   "rules": [
     {"tool": "read_*", "action": "allow"},
@@ -136,12 +136,39 @@ Kunci kebijakan:
 - `default`: keputusan kalau tidak ada aturan yang cocok (bawaan `deny`).
 - `audit_log`: path file JSONL, relatif terhadap folder file kebijakan.
 - `circuit_breaker.max_identical_failures`: berapa kegagalan identik sebelum diputus (bawaan 3).
+- `circuit_breaker.state_file`: path file state, relatif terhadap folder file kebijakan. Tanpa ini hitungan hanya ada di memori.
 - `mask_args`: nama argumen yang ditulis `***` di audit log.
 - `rules[]`: `tool` (nama atau pola), `action` (`allow`, `deny`, `ask`), opsional `reason`, `when_args`, `limits`, `note`.
 - `limits.<argumen>`: `max` (angka; nilai yang sama dengan batas masih boleh), `unit` (`rupiah`), `if_over` (`ask` atau `deny`, bawaan `ask`).
 - `note`: keterangan bebas, di tingkat atas atau per aturan.
 
 Audit log: satu objek JSON per baris dengan `time`, `kind` (`decision`, `failure`, `approval`), `tool`, `args`, lalu `outcome` dan `reason` (keputusan), `error` dan `failure_count` (kegagalan), atau `approved` (persetujuan). Setiap baris juga punya `prev_hash`.
+
+## Pemutus sirkuit antar-proses
+
+Dengan `circuit_breaker.state_file`, hitungan kegagalan disimpan di file dan dipakai bersama oleh semua proses. Dari Python tidak ada yang berubah: `@guarded` mencatat sendiri. Dari CLI, laporkan hasil tool dengan `record`. Contoh asli dengan `examples/policy.json` (tiap baris `$` adalah proses baru):
+
+```console
+$ python -m agent_gate record --policy policy.json --tool check_shipping --args '{"city": "Bandung"}' --result failure --error "HTTP 503"
+TERCATAT: 'check_shipping' gagal 1 kali berturut-turut dengan argumen yang sama
+```
+
+Setelah perintah yang sama dijalankan 3 kali:
+
+```console
+$ python -m agent_gate check --policy policy.json --tool check_shipping --args '{"city": "Bandung"}'
+DENY: pemutus sirkuit terbuka: 'check_shipping' sudah gagal 3 kali berturut-turut dengan argumen yang sama; perlu dicek manusia
+$ python -m agent_gate reset --policy policy.json
+DIRESET: semua hitungan gagal dihapus
+$ python -m agent_gate check --policy policy.json --tool check_shipping --args '{"city": "Bandung"}'
+ALLOW: diizinkan oleh aturan #2 (check_shipping)
+```
+
+- `record --result failure` menambah hitungan, `record --result success` menghapusnya. `reset` menghapus semua hitungan, setelah manusia mengecek. Kode keluar keduanya: `0` berhasil, `3` galat.
+- **Gagal tertutup.** File state rusak, kosong, tidak bisa dibaca, atau tidak bisa ditulis: semua tool call ditolak sampai ada yang menjalankan `reset`. File yang rusak tidak dihapus, tapi dipindah ke `<state_file>.corrupt`. Masalah izin file atau folder harus dibetulkan sendiri.
+- File state yang **tidak ada** berarti belum ada kegagalan, jadi menghapus file itu sama dengan `reset`.
+- Argumen tidak ditulis ke file state, hanya SHA-256 dari tool dan argumennya. Argumen di `mask_args` tidak ikut di-hash, jadi dua panggilan yang hanya beda `token` dihitung sama.
+- Di sebelahnya ada file `<state_file>.lock`, untuk mengunci antar-proses. Biarkan saja.
 
 ## Rantai hash audit log
 
@@ -152,14 +179,26 @@ python -m agent_gate verify audit.jsonl
 # RUSAK: rantai putus di baris 5: hash baris 4 tidak cocok (baris 4 diubah, atau ...)
 ```
 
-Kode keluar: `0` utuh, `1` rusak (nomor barisnya disebut), `3` galat (misal file tidak ada). Dari Python: `verify(path)` mengembalikan `VerifyResult` (`ok`, `status`, `line`, `reason`, `head`).
+Rantai saja tidak melindungi ujung log. Simpan `hash baris terakhir` yang dicetak `verify` di tempat yang tidak bisa diubah agent, lalu berikan lewat `--head`. Contoh asli, setelah baris terakhir dihapus:
+
+```console
+$ python -m agent_gate verify audit.jsonl
+UTUH: 4 baris berantai
+hash baris terakhir: f2f5038f39ff9f10a5b7d5a4d83905e61cff5b1b138cf3ae0ec1c9e3cbb9ff0b
+$ python -m agent_gate verify audit.jsonl --head ce28b789b889f18fb38c0bf5b678ccee4542e2b4d4b700f54057e7e27f844931
+RUSAK: hash simpanan tidak ada di log: ada baris yang dipotong sesudah baris 4, baris 4 (terakhir) diubah, atau seluruh rantai dihitung ulang
+```
+
+Log boleh bertambah sejak hash disimpan: hash itu cukup cocok dengan salah satu baris, dan `verify` menyebut berapa baris sesudahnya yang belum dijamin.
+
+Kode keluar: `0` utuh, `1` rusak (nomor barisnya disebut), `3` galat (misal file tidak ada, atau `--head` bukan hash SHA-256). Dari Python: `verify(path, head=None)` mengembalikan `VerifyResult` (`ok`, `status`, `line`, `reason`, `head`, `head_line`, `after_head`).
 
 Log lama tanpa hash tetap bisa dibaca: hasilnya `TANPA RANTAI` dengan kode `0`, bukan rusak. Baris baru di log lama memulai rantai dari baris lama yang terakhir.
 
 Yang **tidak** terdeteksi:
 
-- Baris terakhir yang diubah, atau baris yang dipotong dari ujung log. Simpan `hash baris terakhir` yang dicetak `verify` di tempat lain, lalu bandingkan.
-- Penyerang yang menghitung ulang seluruh rantai, atau menghapus semua hash (hasilnya `TANPA RANTAI`). Hash ini tidak memakai kunci rahasia.
+- Tanpa `--head`: baris terakhir yang diubah, baris yang dipotong dari ujung log, rantai yang dihitung ulang seluruhnya, atau semua hash yang dihapus (hasilnya `TANPA RANTAI`). Hash ini tidak memakai kunci rahasia.
+- Dengan `--head`: hal yang sama, tapi hanya pada baris yang ditulis sesudah hash itu disimpan. Jadi simpan hash terbaru secara berkala.
 - Perubahan pada baris lama tanpa hash, kecuali yang terakhir sebelum rantai dimulai.
 
 ## Demo
@@ -172,7 +211,9 @@ Output asli dari satu kali jalan ada di [`docs/demo.txt`](docs/demo.txt).
 
 ## Batasan
 
-- Hitungan pemutus sirkuit hanya ada di memori satu objek `Gate`; CLI tidak mengingatnya antar-panggilan.
+- Tanpa `state_file`, hitungan pemutus sirkuit hanya ada di memori satu objek `Gate`.
+- Pemutus sirkuit menghentikan pengulangan, bukan agent yang berniat jahat: siapa pun yang bisa menulis file state atau menjalankan `reset` bisa menghapus hitungannya. `reset` juga belum tercatat di audit log.
+- Beberapa proses yang memanggil tool yang sama secara bersamaan bisa melewati batas sedikit, karena kegagalan baru dihitung setelah tool selesai.
 - "Hanya ditambah" artinya kode ini hanya membuka log dengan mode append. Sistem operasi tidak mencegah orang lain mengubah file itu; rantai hash membuat sebagian besar perubahan ketahuan, bukan mustahil.
 - `mask_args` hanya menyamarkan argumen tingkat atas, bukan yang bersarang.
 - Gate hanya melindungi tool yang benar-benar dibungkus. Tool yang dipanggil agent tanpa lewat gerbang tidak terlindungi.
@@ -192,5 +233,7 @@ MIT. Lihat [LICENSE](LICENSE).
 `agent-gate` is a tiny, dependency-free Python policy gate for AI agent tool calls. A JSON policy maps tools (with glob patterns and argument conditions) to `allow`, `deny` or `ask` (a human must approve), with numeric limits (e.g. payments over Rp 100.000 need approval), a circuit breaker that blocks a call after 3 identical failures, and an append-only JSONL audit log. It fails closed: unknown tools, missing or non-numeric limit arguments, and an unwritable audit log all mean deny; the strictest matching rule wins; unknown policy keys are errors. Use it as `Gate(policy).check(tool, args)`, as the `@guarded` decorator, or from the CLI (`python -m agent_gate check --policy policy.json --tool pay --args '{"amount": 250000}'`, exit 0 allow / 1 deny / 2 ask / 3 error). Reasons and error messages are in Bahasa Indonesia, amounts in Rupiah format.
 
 Since v0.3.0 each audit line carries the SHA-256 of the previous one; `python -m agent_gate verify <logfile>` exits 0 if the chain is intact, 1 if broken (naming the line), 3 on errors.
+
+Since v0.4.0 `verify --head <hash>` compares the log with a last hash you kept elsewhere, so a cut-off or edited end is detected too (exit 1; a malformed hash exits 3). With `circuit_breaker.state_file` the failure counts survive restarts and are shared by processes; `record` and `reset` update them from the CLI. An unreadable or corrupt state file means deny.
 
 v0.2.0 renamed the project from `agent-gerbang` and every identifier and policy key to English (`Gerbang.periksa` -> `Gate.check`, `izinkan/tolak/minta_persetujuan` -> `allow/deny/ask`, ...). The old names are gone: this is a breaking change for v0.1.0 policies and code.

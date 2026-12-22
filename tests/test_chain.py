@@ -198,6 +198,93 @@ class TestOldLogs(ChainTestCase):
         self.assertEqual((result.status, result.line), ("broken", 3))
 
 
+class TestKeptHead(ChainTestCase):
+    """verify(path, head=...): the caller kept the last hash somewhere else."""
+
+    def kept_head(self, count=3):
+        self.write_calls(count)
+        return verify(self.log).head
+
+    def assert_head_missing(self, head, last_line):
+        result = verify(self.log, head=head)
+        self.assertEqual((result.status, result.line), ("broken", last_line), result.reason)
+        self.assertFalse(result.ok)
+        self.assertIn("hash simpanan", result.reason)
+        self.assertIsNone(result.head_line)
+
+    def test_unchanged_log_matches_on_the_last_line(self):
+        head = self.kept_head()
+        result = verify(self.log, head=head)
+        self.assertEqual((result.status, result.head_line, result.after_head), ("intact", 3, 0))
+
+    def test_cut_off_last_line(self):
+        head = self.kept_head()
+        self.write_raw(self.read_raw()[:-1])
+        self.assertTrue(verify(self.log).ok)  # invisible without the kept hash
+        self.assert_head_missing(head, 2)
+
+    def test_edited_last_line(self):
+        head = self.kept_head()
+        lines = self.read_raw()
+        lines[-1] = lines[-1].replace("50002", "10002")
+        self.write_raw(lines)
+        self.assertTrue(verify(self.log).ok)
+        self.assert_head_missing(head, 3)
+
+    def test_everything_cut_off(self):
+        head = self.kept_head()
+        self.write_raw([])
+        self.assert_head_missing(head, None)
+
+    def test_log_that_grew_since_is_intact(self):
+        head = self.kept_head()
+        self.write_calls(2)
+        result = verify(self.log, head=head)
+        self.assertEqual((result.status, result.head_line, result.after_head), ("intact", 3, 2))
+
+    def test_recomputed_chain(self):
+        head = self.kept_head()
+        objects = self.objects()
+        objects[0]["outcome"] = "deny"
+        for previous, current in zip(objects, objects[1:]):
+            current["prev_hash"] = expected_hash(previous)
+        self.write_raw([json.dumps(o) + "\n" for o in objects])
+        self.assertTrue(verify(self.log).ok)
+        self.assert_head_missing(head, 3)
+
+    def test_chain_with_all_hashes_stripped(self):
+        head = self.kept_head()
+        objects = self.objects()
+        for o in objects:
+            del o["prev_hash"]
+        self.write_raw([json.dumps(o) + "\n" for o in objects])
+        self.assert_head_missing(head, 3)
+
+    def test_broken_link_is_reported_before_the_head(self):
+        head = self.kept_head(4)
+        lines = self.read_raw()
+        del lines[1]
+        self.write_raw(lines)
+        result = verify(self.log, head=head)
+        self.assertEqual((result.status, result.line), ("broken", 2))
+        self.assertIn("rantai putus", result.reason)
+
+    def test_old_log_stays_unchained_when_the_head_matches(self):
+        self.write_raw(TestOldLogs.OLD)
+        result = verify(self.log, head=verify(self.log).head)
+        self.assertEqual((result.status, result.head_line), ("unchained", 2))
+
+    def test_case_and_surrounding_space_do_not_matter(self):
+        head = self.kept_head()
+        self.assertTrue(verify(self.log, head=f" {head.upper()}\n").ok)
+
+    def test_malformed_hash_is_an_error_not_a_broken_log(self):
+        head = self.kept_head()
+        for bad in ("", "abc", head[:-1], head + "0", "g" * 64):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify(self.log, head=bad)
+
+
 class TestVerifyCli(ChainTestCase):
     def run_verify(self, *argv):
         return subprocess.run([sys.executable, "-m", "agent_gate", "verify", *argv],
@@ -234,6 +321,41 @@ class TestVerifyCli(ChainTestCase):
 
     def test_missing_argument_exits_3(self):
         self.assertEqual(self.run_verify().returncode, 3)
+
+    def test_kept_head_on_the_last_line_exits_0(self):
+        self.write_calls(3)
+        r = self.run_verify(self.log, "--head", verify(self.log).head)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith("UTUH"))
+        self.assertIn("hash simpanan cocok di baris 3", r.stdout)
+
+    def test_kept_head_says_how_many_lines_came_later(self):
+        self.write_calls(3)
+        head = verify(self.log).head
+        self.write_calls(2)
+        r = self.run_verify(self.log, "--head", head)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("hash simpanan cocok di baris 3", r.stdout)
+        self.assertIn("2 baris sesudahnya", r.stdout)
+
+    def test_cut_off_log_with_kept_head_exits_1(self):
+        self.write_calls(3)
+        head = verify(self.log).head
+        self.write_raw(self.read_raw()[:-1])
+        r = self.run_verify(self.log, "--head", head)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertTrue(r.stdout.startswith("RUSAK"))
+        self.assertIn("baris 2", r.stdout)
+
+    def test_malformed_or_empty_head_exits_3(self):
+        # an unset shell variable gives "": that must not skip the comparison
+        self.write_calls(1)
+        for bad in ("", "abc"):
+            with self.subTest(bad=bad):
+                r = self.run_verify(self.log, "--head", bad)
+                self.assertEqual(r.returncode, 3)
+                self.assertEqual(r.stdout, "")
+                self.assertIn("64 digit", r.stderr)  # not just an argparse error
 
 
 if __name__ == "__main__":

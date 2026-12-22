@@ -12,3 +12,6 @@ dist/
 
 # audit logs are runtime data, not source
 *.jsonl
+
+# circuit breaker state, its lock file and corrupt copies
+breaker-state.json*

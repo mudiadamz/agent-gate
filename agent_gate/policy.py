@@ -10,6 +10,7 @@ ASK = "ask"
 ACTIONS = (ALLOW, DENY, ASK)
 
 TOP_KEYS = {"default", "audit_log", "circuit_breaker", "mask_args", "rules", "note"}
+BREAKER_KEYS = {"max_identical_failures", "state_file"}
 RULE_KEYS = {"tool", "action", "reason", "limits", "when_args", "note"}
 LIMIT_KEYS = {"max", "unit", "if_over"}
 UNITS = ("rupiah",)
@@ -57,6 +58,12 @@ def _reject_unknown_keys(data, allowed, where):
         )
 
 
+def check_state_file(path):
+    # "" (an unset shell variable, say) must not silently mean "in memory only".
+    if not isinstance(path, (str, os.PathLike)) or not os.fspath(path):
+        raise PolicyError("'state_file' harus berupa path (teks)")
+
+
 def validate(data):
     if not isinstance(data, dict):
         raise PolicyError("kebijakan harus berupa objek JSON {...}")
@@ -73,10 +80,12 @@ def validate(data):
     breaker = data.get("circuit_breaker", {})
     if not isinstance(breaker, dict):
         raise PolicyError("'circuit_breaker' harus berupa objek")
-    _reject_unknown_keys(breaker, {"max_identical_failures"}, "circuit_breaker")
+    _reject_unknown_keys(breaker, BREAKER_KEYS, "circuit_breaker")
     max_failures = breaker.get("max_identical_failures", 3)
     if isinstance(max_failures, bool) or not isinstance(max_failures, int) or max_failures < 1:
         raise PolicyError("'max_identical_failures' harus bilangan bulat >= 1")
+    if "state_file" in breaker:
+        check_state_file(breaker["state_file"])
 
     masked = data.get("mask_args", [])
     if not isinstance(masked, list) or not all(isinstance(k, str) for k in masked):

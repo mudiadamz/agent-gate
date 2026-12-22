@@ -2,7 +2,7 @@
 
 ## Status
 
-v0.3.0, 2026-12-22. Works, tested, small. First project in the Lab series (build in public).
+v0.4.0, 2026-12-22. Works, tested, small. First project in the Lab series (build in public).
 
 ## v0.2.0: English rename (breaking change)
 
@@ -26,13 +26,16 @@ v0.3.0, 2026-12-22. Works, tested, small. First project in the Lab series (build
 - `@guarded` decorator with optional human approver callback.
 - CLI `python -m agent_gate check`, exit 0/1/2, and 3 for errors.
 - Tamper evidence (v0.3.0, `agent_gate/chain.py`): each audit line has `prev_hash` = sha256 of the previous line's canonical JSON; `verify(path) -> VerifyResult`; CLI `python -m agent_gate verify <logfile>`, exit 0/1/3. Old logs are `unchained` (exit 0); new lines link to the last old line. Appends take a cross-process file lock.
-- 87 unittest tests, written before the code. Demo with captured output in `docs/demo.txt`.
+- End of the chain (v0.4.0): `verify(path, head=...)` / `verify --head <hash>` needs a hash kept elsewhere to belong to some line of the log. Catches a cut-off end, an edited last line, a recomputed chain and stripped hashes. Exit 1 if it is missing, 3 if it is not a SHA-256 hash (also for `""`).
+- Persistent circuit breaker (v0.4.0, `agent_gate/breaker.py`): opt-in `circuit_breaker.state_file` (or `Gate(state_file=)`, `--state`), a JSON file with sha256 call key -> count, under a cross-process lock (`agent_gate/filelock.py`, moved out of `chain.py`). Corrupt, empty, unreadable or read-only state -> `deny` for every call. CLI `record --result failure|success` and `reset`, exit 0/3.
+- 136 unittest tests, written before the code. Demo with captured output in `docs/demo.txt`.
 
 ## Left
 
-- Persist circuit-breaker state (file or SQLite) so the CLI and restarts remember failures.
+- Write `reset` to the audit log (who cleared the breaker is not recorded yet).
+- Let old failures expire: the state file only shrinks on success or reset.
 - Mask nested secret arguments, not only top-level ones.
-- Protect the end of the chain: `verify --head <hash>` against a head kept elsewhere, or an HMAC key.
+- Keep the head automatically somewhere the agent can not write, or use an HMAC key; today a human has to save it.
 - Run the tests on Linux/macOS (the `fcntl` lock branch has only been written, not run).
 - Limits over time (e.g. max Rp 1.000.000 per day), not only per call.
 - `pyproject.toml` for `pip install`; test on Python 3.9 to 3.12 (only 3.13 tested so far).
@@ -51,3 +54,16 @@ v0.3.0, 2026-12-22. Works, tested, small. First project in the Lab series (build
 - A chain turns "append" into "read the last line, then append". Two CLI calls at once would link to the same line and look like tampering, so the read and the write need one lock across processes.
 - `json.loads` silently keeps only the last of duplicate keys, so an added `"amount": 1` before the real one would not change a naive canonical hash. Duplicates are now part of the hash.
 - Windows file locks are mandatory (they block readers), so the lock sits on one byte far past the content.
+- A kept hash must be allowed to match an earlier line: the log grows after the hash was saved, and "the last line must match" would call every healthy log tampered.
+- An empty value is not the same as no value: `--head ""` or `--state ""` (an unset shell variable) must be an error, or the check is skipped without a word.
+- An empty state file must mean damage, not "new". That only works if creating the file can't be observed halfway, so the lock lives in a separate `.lock` file.
+
+## Hardest decision (v0.4.0)
+
+What to write to disk for "the same call". The in-memory key is the raw tool and arguments, which would put masked secrets in a file. A plain hash is not enough: a short password can be guessed from it. So `mask_args` values are masked before hashing. The price: with a state file, calls that differ only in a masked argument count as the same call. Without a state file nothing changed.
+
+Close second: a missing state file means "no failures yet", because a first run must work. So deleting the file equals a reset, and the breaker stops loops, not an attacker.
+
+## What went wrong (v0.4.0)
+
+Some CLI "exits 3" tests were already green in the red run: argparse exits 3 for an unknown option or subcommand as well, so they passed for the wrong reason. They now also check the error message. Lesson: look at which new tests do not fail in the red run, not only at the ones that do.
