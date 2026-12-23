@@ -110,7 +110,7 @@ class TestOtherTools(ExampleTestCase):
 
 class TestReadme(unittest.TestCase):
     def test_readme_shows_the_real_example(self):
-        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "docs", "guide.md"), encoding="utf-8") as f:
             shown = re.search(r"```json\n(.*?)```", f.read(), re.DOTALL).group(1)
         with open(EXAMPLE, encoding="utf-8") as f:
             real = json.load(f)

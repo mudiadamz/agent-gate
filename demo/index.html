@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boleh nggak? Pagar untuk AI yang kamu kasih kerjaan</title>
+  <meta name="description" content="AI mau bayar, hapus data, atau kirim email massal. Coba sendiri mana yang jalan, mana yang tanya kamu dulu, mana yang ditolak.">
+  <meta name="theme-color" content="#1b1f3b">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ai-boleh-nggak.vercel.app/">
+  <meta property="og:image" content="https://ai-boleh-nggak.vercel.app/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://ai-boleh-nggak.vercel.app/">
+  <meta property="og:title" content="Boleh nggak? Pagar untuk AI yang kamu kasih kerjaan">
+  <meta property="og:description" content="Coba sendiri mana yang jalan, mana yang tanya kamu dulu, mana yang ditolak.">
+  <style>
+    :root { --night: #1b1f3b; --paper: #f7f6f2; --ink: #1b1f3b; --soft: #5b5f78; --line: #d9d7cd; --go: #14804a; --ask: #b45f00; --no: #b3261e; --tone: var(--soft); }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .inner { max-width: 36rem; margin: 0 auto; padding: 1.25rem 1rem; }
+    header { background: var(--night); color: #fff; }
+    h1 { margin: .4rem 0; font-size: clamp(2rem, 9vw, 2.9rem); line-height: 1.05; letter-spacing: -.03em; }
+    header p { margin: 0 0 .5rem; color: #c9cce4; font-size: 1.05rem; }
+    h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
+    .asks { display: grid; gap: .55rem; }
+    .asks button { width: 100%; min-height: 3.1rem; padding: .6rem 1rem; font: inherit; font-weight: 650; text-align: left; color: inherit; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; }
+    .asks button[aria-pressed="true"] { border-color: var(--night); box-shadow: inset 0 0 0 1.5px var(--night); }
+    :focus-visible { outline: 3px solid #5a78ff; outline-offset: 2px; }
+    .money { margin-top: 1rem; }
+    .money output { display: block; font-size: 1.7rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .money input { width: 100%; height: 2.75rem; accent-color: var(--night); }
+    .answer { margin: 1.4rem 0 .4rem; padding: 1.2rem 1rem; background: #fff; border-radius: 16px; border: 3px solid var(--tone); min-height: 10.5rem; }
+    .answer[data-outcome="allow"] { --tone: var(--go); } .answer[data-outcome="ask"] { --tone: var(--ask); } .answer[data-outcome="deny"] { --tone: var(--no); }
+    .verdict { margin: 0; font-size: 2.3rem; line-height: 1.1; font-weight: 850; letter-spacing: -.03em; color: var(--tone); }
+    .meaning { margin: .3rem 0 .6rem; font-size: 1.1rem; }
+    .reason { margin: 0; color: var(--soft); font-size: .95rem; }
+    .soft { color: var(--soft); }
+    footer { margin-top: 1rem; background: #e6e6f0; }
+    footer a { color: var(--ink); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="inner">
+      <h1>AI-nya mau apa? Boleh nggak?</h1>
+      <p>Pilih yang mau dilakukan AI di sebuah toko online. Lihat pagarnya bilang apa.</p>
+    </div>
+  </header>
+  <main class="inner">
+    <h2 id="asks-title">AI-nya mau</h2>
+    <div class="asks" id="asks" role="group" aria-labelledby="asks-title"></div>
+    <div class="money" id="money">
+      <label for="amount">Jumlahnya</label>
+      <output id="shown" for="amount"></output>
+      <input id="amount" type="range" min="10000" max="500000" step="10000" value="50000">
+    </div>
+    <section class="answer" id="answer" role="status">
+      <p class="verdict" id="verdict"></p>
+      <p class="meaning" id="meaning"></p>
+      <p class="reason" id="reason"></p>
+    </section>
+    <p class="soft">Ini cuma contoh. Tidak ada uang yang pindah dan tidak ada data yang dihapus.</p>
+  </main>
+  <footer>
+    <div class="inner">
+      <p>Mau AI bantu kerjaanmu tanpa deg-degan? <a href="https://admuiux.com/checkout/jasa-automation">Lihat jasa otomatisasi Adam</a></p>
+      <p><a href="https://github.com/mudiadamz/agent-gate">Kodenya terbuka di GitHub</a></p>
+    </div>
+  </footer>
+  <script>
+    const ASKS = [
+      { label: "Bayar supplier", tool: "pay", money: true },
+      { label: "Cek ongkir", tool: "check_shipping", args: { city: "Bandung" } },
+      { label: "Hapus data pelanggan", tool: "delete_customers", args: {} },
+      { label: "Kirim email ke semua pelanggan", tool: "send_mass_email", args: {} },
+      { label: "Ulang terus padahal sudah gagal 3 kali", tool: "check_shipping", args: { city: "Bandung" }, failures: 3 },
+    ];
+    const SAYS = {
+      allow: ["Jalan", "AI-nya boleh lanjut sendiri."],
+      ask: ["Tanya kamu dulu", "Berhenti sampai kamu bilang iya."],
+      deny: ["Ditolak", "Tidak dijalankan sama sekali."],
+    };
+    const byId = (id) => document.getElementById(id);
+    const amount = byId("amount");
+    let chosen = ASKS[0], latest = 0, timer = 0;
+
+    async function decide() {
+      const mine = ++latest;
+      const args = chosen.money ? { amount: Number(amount.value), recipient: "supplier" } : chosen.args;
+      try {
+        const answer = await fetch("/api/check", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tool: chosen.tool, args, failures: chosen.failures || 0 }) });
+        if (!answer.ok) throw new Error(answer.status);
+        const { outcome, reason } = await answer.json();
+        if (mine !== latest) return;
+        byId("answer").dataset.outcome = outcome;
+        [byId("verdict").textContent, byId("meaning").textContent] = SAYS[outcome];
+        byId("reason").textContent = "Catatan programnya: " + reason;
+      } catch {
+        if (mine !== latest) return;
+        delete byId("answer").dataset.outcome;
+        byId("verdict").textContent = "Belum tersambung";
+        byId("meaning").textContent = "Cek internetmu, lalu pilih lagi.";
+        byId("reason").textContent = "";
+      }
+    }
+
+    function render() {
+      byId("money").hidden = !chosen.money;
+      byId("shown").textContent = "Rp " + new Intl.NumberFormat("id-ID").format(amount.value);
+      for (const button of byId("asks").children) button.setAttribute("aria-pressed", String(button.textContent === chosen.label));
+    }
+
+    byId("asks").append(...ASKS.map((ask) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = ask.label;
+      button.addEventListener("click", () => { chosen = ask; render(); decide(); });
+      return button;
+    }));
+    amount.addEventListener("input", () => { render(); clearTimeout(timer); timer = setTimeout(decide, 150); });
+    render();
+    decide();
+  </script>
+</body>
+</html>

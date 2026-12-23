@@ -1,0 +1,30 @@
+{
+  "url": "https://ai-boleh-nggak.vercel.app/",
+  "back": "#e6e6f0",
+  "ink": "#1b1f3b",
+  "steps": [
+    {
+      "say": "AI mau bayar Rp 50.000. Boleh.",
+      "show": "main",
+      "secs": 2
+    },
+    {
+      "say": "Kalau Rp 250.000, tanya kamu dulu",
+      "set": [
+        "#amount",
+        250000
+      ],
+      "secs": 2.4
+    },
+    {
+      "say": "Hapus data? Tanya kamu dulu",
+      "tap": "#asks button:nth-child(3)",
+      "secs": 2.2
+    },
+    {
+      "say": "Email ke semua pelanggan? Ditolak",
+      "tap": "#asks button:nth-child(4)",
+      "secs": 2.8
+    }
+  ]
+}
