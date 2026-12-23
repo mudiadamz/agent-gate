@@ -3,10 +3,10 @@
 **Kasih AI kerjaan tanpa deg-degan. Yang berbahaya berhenti dulu, tunggu kamu bilang iya.**
 
 <p align="center">
-  <a href="https://ai-boleh-nggak.vercel.app"><img src="docs/demo.gif" width="340" alt="Video: AI mau bayar Rp 50.000 boleh jalan, Rp 250.000 tanya dulu, kirim email ke semua pelanggan ditolak"></a>
+  <a href="https://boleh-nggak.admuiux.com"><img src="docs/demo.gif" width="340" alt="Video: AI mau bayar Rp 50.000 boleh jalan, Rp 250.000 tanya dulu, kirim email ke semua pelanggan ditolak"></a>
 </p>
 
-<h3 align="center"><a href="https://ai-boleh-nggak.vercel.app">Coba jadi AI-nya, lihat apa yang boleh</a></h3>
+<h3 align="center"><a href="https://boleh-nggak.admuiux.com">Coba jadi AI-nya, lihat apa yang boleh</a></h3>
 <p align="center">Langsung jalan di HP. Tidak ada uang yang pindah, ini cuma contoh.</p>
 
 ## Kenapa butuh pagar?
@@ -73,7 +73,7 @@ python -m agent_gate check --policy policy.json --tool pay --args '{"amount": 25
 - [Panduan lengkap](docs/guide.md): decorator `@guarded`, CLI, semua kunci kebijakan, pemutus sirkuit, dan rantai hash audit log.
 - [Contoh kebijakan](examples/policy.json), sama dengan yang dipakai demo.
 - [Perubahan di v0.5.0](docs/guide.md#perubahan-di-v050): kalau kamu menyalin contoh kebijakan lama, perbarui salinanmu.
-- Demonya ada di `demo/` dan `api/check.py`, jalan di Vercel dengan kode yang sama. Tidak ada yang disimpan.
+- Demonya ada di `demo/`, jalan di browser saja. Semua jawabannya ditulis oleh library ini lewat `demo/answers.py`, dan test memastikan tetap sama.
 
 Lisensi MIT.
 

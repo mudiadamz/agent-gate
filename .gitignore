@@ -15,8 +15,3 @@ dist/
 
 # circuit breaker state, its lock file and corrupt copies
 breaker-state.json*
-
-# the link to the Vercel project of the live demo
-.vercel
-
-.vercel

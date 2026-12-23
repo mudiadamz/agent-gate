@@ -7,12 +7,12 @@
   <meta name="description" content="AI mau bayar, hapus data, atau kirim email massal. Coba sendiri mana yang jalan, mana yang tanya kamu dulu, mana yang ditolak.">
   <meta name="theme-color" content="#1b1f3b">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://ai-boleh-nggak.vercel.app/">
-  <meta property="og:image" content="https://ai-boleh-nggak.vercel.app/og.png">
+  <meta property="og:url" content="https://boleh-nggak.admuiux.com/">
+  <meta property="og:image" content="https://boleh-nggak.admuiux.com/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="canonical" href="https://ai-boleh-nggak.vercel.app/">
+  <link rel="canonical" href="https://boleh-nggak.admuiux.com/">
   <meta property="og:title" content="Boleh nggak? Pagar untuk AI yang kamu kasih kerjaan">
   <meta property="og:description" content="Coba sendiri mana yang jalan, mana yang tanya kamu dulu, mana yang ditolak.">
   <style>
@@ -71,12 +71,13 @@
     </div>
   </footer>
   <script>
+    // Each asks for one line of answers.json, written by the library itself (answers.py).
     const ASKS = [
-      { label: "Bayar supplier", tool: "pay", money: true },
-      { label: "Cek ongkir", tool: "check_shipping", args: { city: "Bandung" } },
-      { label: "Hapus data pelanggan", tool: "delete_customers", args: {} },
-      { label: "Kirim email ke semua pelanggan", tool: "send_mass_email", args: {} },
-      { label: "Ulang terus padahal sudah gagal 3 kali", tool: "check_shipping", args: { city: "Bandung" }, failures: 3 },
+      { label: "Bayar supplier", money: true },
+      { label: "Cek ongkir", answer: "shipping" },
+      { label: "Hapus data pelanggan", answer: "delete" },
+      { label: "Kirim email ke semua pelanggan", answer: "mass email" },
+      { label: "Ulang terus padahal sudah gagal 3 kali", answer: "shipping, failed 3 times" },
     ];
     const SAYS = {
       allow: ["Jalan", "AI-nya boleh lanjut sendiri."],
@@ -85,25 +86,19 @@
     };
     const byId = (id) => document.getElementById(id);
     const amount = byId("amount");
-    let chosen = ASKS[0], latest = 0, timer = 0;
+    const answers = fetch("./answers.json").then((got) => { if (!got.ok) throw new Error(got.status); return got.json(); });
+    let chosen = ASKS[0];
 
     async function decide() {
-      const mine = ++latest;
-      const args = chosen.money ? { amount: Number(amount.value), recipient: "supplier" } : chosen.args;
       try {
-        const answer = await fetch("/api/check", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tool: chosen.tool, args, failures: chosen.failures || 0 }) });
-        if (!answer.ok) throw new Error(answer.status);
-        const { outcome, reason } = await answer.json();
-        if (mine !== latest) return;
+        const { outcome, reason } = (await answers)[chosen.money ? "pay " + amount.value : chosen.answer];
         byId("answer").dataset.outcome = outcome;
         [byId("verdict").textContent, byId("meaning").textContent] = SAYS[outcome];
         byId("reason").textContent = "Catatan programnya: " + reason;
       } catch {
-        if (mine !== latest) return;
         delete byId("answer").dataset.outcome;
         byId("verdict").textContent = "Belum tersambung";
-        byId("meaning").textContent = "Cek internetmu, lalu pilih lagi.";
+        byId("meaning").textContent = "Cek internetmu, lalu buka lagi halaman ini.";
         byId("reason").textContent = "";
       }
     }
@@ -121,7 +116,7 @@
       button.addEventListener("click", () => { chosen = ask; render(); decide(); });
       return button;
     }));
-    amount.addEventListener("input", () => { render(); clearTimeout(timer); timer = setTimeout(decide, 150); });
+    amount.addEventListener("input", () => { render(); decide(); });
     render();
     decide();
   </script>

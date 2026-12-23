@@ -1,0 +1,218 @@
+{
+ "pay 10000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 20000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 30000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 40000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 50000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 60000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 70000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 80000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 90000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 100000": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #3 (pay)"
+ },
+ "pay 110000": {
+  "outcome": "ask",
+  "reason": "amount Rp 110.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 120000": {
+  "outcome": "ask",
+  "reason": "amount Rp 120.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 130000": {
+  "outcome": "ask",
+  "reason": "amount Rp 130.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 140000": {
+  "outcome": "ask",
+  "reason": "amount Rp 140.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 150000": {
+  "outcome": "ask",
+  "reason": "amount Rp 150.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 160000": {
+  "outcome": "ask",
+  "reason": "amount Rp 160.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 170000": {
+  "outcome": "ask",
+  "reason": "amount Rp 170.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 180000": {
+  "outcome": "ask",
+  "reason": "amount Rp 180.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 190000": {
+  "outcome": "ask",
+  "reason": "amount Rp 190.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 200000": {
+  "outcome": "ask",
+  "reason": "amount Rp 200.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 210000": {
+  "outcome": "ask",
+  "reason": "amount Rp 210.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 220000": {
+  "outcome": "ask",
+  "reason": "amount Rp 220.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 230000": {
+  "outcome": "ask",
+  "reason": "amount Rp 230.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 240000": {
+  "outcome": "ask",
+  "reason": "amount Rp 240.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 250000": {
+  "outcome": "ask",
+  "reason": "amount Rp 250.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 260000": {
+  "outcome": "ask",
+  "reason": "amount Rp 260.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 270000": {
+  "outcome": "ask",
+  "reason": "amount Rp 270.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 280000": {
+  "outcome": "ask",
+  "reason": "amount Rp 280.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 290000": {
+  "outcome": "ask",
+  "reason": "amount Rp 290.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 300000": {
+  "outcome": "ask",
+  "reason": "amount Rp 300.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 310000": {
+  "outcome": "ask",
+  "reason": "amount Rp 310.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 320000": {
+  "outcome": "ask",
+  "reason": "amount Rp 320.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 330000": {
+  "outcome": "ask",
+  "reason": "amount Rp 330.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 340000": {
+  "outcome": "ask",
+  "reason": "amount Rp 340.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 350000": {
+  "outcome": "ask",
+  "reason": "amount Rp 350.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 360000": {
+  "outcome": "ask",
+  "reason": "amount Rp 360.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 370000": {
+  "outcome": "ask",
+  "reason": "amount Rp 370.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 380000": {
+  "outcome": "ask",
+  "reason": "amount Rp 380.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 390000": {
+  "outcome": "ask",
+  "reason": "amount Rp 390.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 400000": {
+  "outcome": "ask",
+  "reason": "amount Rp 400.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 410000": {
+  "outcome": "ask",
+  "reason": "amount Rp 410.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 420000": {
+  "outcome": "ask",
+  "reason": "amount Rp 420.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 430000": {
+  "outcome": "ask",
+  "reason": "amount Rp 430.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 440000": {
+  "outcome": "ask",
+  "reason": "amount Rp 440.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 450000": {
+  "outcome": "ask",
+  "reason": "amount Rp 450.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 460000": {
+  "outcome": "ask",
+  "reason": "amount Rp 460.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 470000": {
+  "outcome": "ask",
+  "reason": "amount Rp 470.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 480000": {
+  "outcome": "ask",
+  "reason": "amount Rp 480.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 490000": {
+  "outcome": "ask",
+  "reason": "amount Rp 490.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "pay 500000": {
+  "outcome": "ask",
+  "reason": "amount Rp 500.000 melebihi batas Rp 100.000 (aturan #3)"
+ },
+ "shipping": {
+  "outcome": "allow",
+  "reason": "diizinkan oleh aturan #2 (check_shipping)"
+ },
+ "shipping, failed 3 times": {
+  "outcome": "deny",
+  "reason": "pemutus sirkuit terbuka: 'check_shipping' sudah gagal 3 kali berturut-turut dengan argumen yang sama; perlu dicek manusia"
+ },
+ "delete": {
+  "outcome": "ask",
+  "reason": "menghapus data selalu butuh persetujuan manusia (aturan #4)"
+ },
+ "mass email": {
+  "outcome": "deny",
+  "reason": "agent tidak boleh mengirim email massal (aturan #8)"
+ }
+}
