@@ -42,9 +42,9 @@ v0.5.0, 2026-12-22. Works, tested, small. First project in the Lab series (build
 - Let old failures expire: the state file only shrinks on success or reset.
 - Mask nested secret arguments, not only top-level ones.
 - Keep the head automatically somewhere the agent can not write, or use an HMAC key; today a human has to save it.
-- Run the tests on Linux/macOS (the `fcntl` lock branch has only been written, not run).
+- Run the tests on macOS. The `fcntl` lock branch first ran on 25 Dec 2026, on Linux (Ubuntu in WSL2, Python 3.14): all 179 tests pass.
 - Limits over time (e.g. max Rp 1.000.000 per day), not only per call.
-- `pyproject.toml` for `pip install`; test on Python 3.9 to 3.12 (only 3.13 tested so far).
+- `pyproject.toml` for `pip install`; test on Python 3.9 to 3.12 (only 3.13 and 3.14 tested so far).
 - Async tool functions in `@guarded`.
 - Adapters for real agent frameworks (MCP server wrapper, Claude tool use loop).
 
