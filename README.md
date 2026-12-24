@@ -40,14 +40,6 @@ Semua batas ini bisa kamu ubah di satu file.
 
 **Harus bisa coding?** Untuk memasangnya, iya. Untuk membaca aturannya, tidak.
 
-## Mau AI bantu kerjaanmu, tapi tetap kamu yang pegang?
-
-Saya bisa pasangkan untuk usahamu, lengkap dengan batas yang kamu tentukan sendiri.
-
-Gratis sampai jalan: saya pasang dulu, kamu coba 3 hari dengan data sendiri. Cocok, baru bayar.
-
-**[Lihat jasa otomatisasinya](https://admuiux.com/checkout/jasa-automation)**
-
 ---
 
 ## Cara project ini dipimpin
