@@ -52,7 +52,9 @@ Gratis sampai jalan: saya pasang dulu, kamu coba 3 hari dengan data sendiri. Coc
 
 ## Cara project ini dipimpin
 
-Saya [Adam Mudianto](https://www.threads.com/@adm.uiux), developer sejak 2015. Saya memimpin pembuatan software dan AI, dan sekarang sedang menyiapkan satu game. Empat keputusan yang membentuk project ini:
+Saya [Adam Mudianto](https://mudiadamz.github.io/speaking/), developer lead. Membuat software sejak 2015, sekarang memimpin pembuatan aplikasi, alat untuk AI agent, dan satu game untuk browser HP. Kalau ada yang mau ditanyakan, sapa saja di [Threads @adm.uiux](https://www.threads.com/@adm.uiux).
+
+Empat keputusan yang membentuk project ini:
 
 - **Salah ketik tidak boleh terbaca sebagai jawaban.** Di Python, perintah yang salah ketik biasanya keluar dengan kode 2. Di sini kode 2 berarti "tanya manusia dulu", jadi semua error dipindah ke kode 3.
 - **Tidak bisa dicatat, tidak boleh jalan.** Kalau file catatannya gagal ditulis, jawabannya langsung ditolak.
