@@ -50,6 +50,17 @@ Gratis sampai jalan: saya pasang dulu, kamu coba 3 hari dengan data sendiri. Coc
 
 ---
 
+## Cara project ini dipimpin
+
+Saya [Adam Mudianto](https://www.threads.com/@adm.uiux), developer sejak 2015. Saya memimpin pembuatan software dan AI, dan sekarang sedang menyiapkan satu game. Empat keputusan yang membentuk project ini:
+
+- **Salah ketik tidak boleh terbaca sebagai jawaban.** Di Python, perintah yang salah ketik biasanya keluar dengan kode 2. Di sini kode 2 berarti "tanya manusia dulu", jadi semua error dipindah ke kode 3.
+- **Tidak bisa dicatat, tidak boleh jalan.** Kalau file catatannya gagal ditulis, jawabannya langsung ditolak.
+- **Test yang lulus belum berarti aman.** Sampai v0.4.0, contoh aturannya meloloskan push ke `refs/heads/main`, padahal semua test lulus. Yang dicoba cuma `main` dan `master`, dua nama yang memang sudah dijaga. Sekarang contohnya menyebut branch yang boleh, dan file contoh itu ikut diuji.
+- **Yang praktis tapi bocor ditunda dulu.** Pola `feature/*` lebih enak ditulis, tapi `feature/x:main` ikut lolos, dan itu push ke `main`. Jadi nama branch masih ditulis satu per satu, walau lebih repot.
+
+Catatan lengkapnya, termasuk yang salah, ada di [NOTES.md](NOTES.md).
+
 ## Buat developer
 
 Python 3, hanya library standar, tanpa dependensi. Salin folder `agent_gate/` ke proyekmu, lalu:
