@@ -151,6 +151,43 @@ Kunci kebijakan:
 
 Audit log: satu objek JSON per baris dengan `time`, `kind` (`decision`, `failure`, `approval`), `tool`, `args`, lalu `outcome` dan `reason` (keputusan), `error` dan `failure_count` (kegagalan), atau `approved` (persetujuan). `reset` pemutus sirkuit dicatat dengan `kind` `reset`, tanpa `tool` dan `args`; kalau ternyata gagal, menyusul baris `reset_failed` dengan `error`. Setiap baris juga punya `prev_hash`.
 
+## Pakai sebagai hook Claude Code
+
+[`examples/claude_code_hook.py`](../examples/claude_code_hook.py) memasang gate di [hook `PreToolUse`](https://code.claude.com/docs/en/hooks) Claude Code: setiap tool call diperiksa dulu sebelum jalan. Salin [`examples/claude_code_policy.json`](../examples/claude_code_policy.json) ke `.claude/agent-gate.json` di proyekmu, lalu isi `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["/path/ke/agent-gate/examples/claude_code_hook.py", "${CLAUDE_PROJECT_DIR}/.claude/agent-gate.json"],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Ganti `/path/ke/agent-gate` dengan folder hasil clone (di Windows misalnya `C:/tools/agent-gate`), dan `python` dengan `python3` kalau itu namanya di komputermu.
+
+- `ask`: Claude Code meminta persetujuanmu, lengkap dengan alasannya. `deny`: tool tidak jalan, dan alasannya dibaca Claude.
+- `allow`: hook diam saja, jadi aturan izin Claude Code sendiri tetap berlaku.
+- **Gagal tertutup.** Input atau kebijakan rusak: hook keluar dengan kode `2` dan tool call diblokir. Kalau hook tidak bisa dijalankan sama sekali (misal `python` tidak ditemukan) atau kehabisan waktu, yang memblokir adalah `onFailure`. Itu butuh Claude Code v2.1.295 ke atas; tanpa itu, tool call tetap lanjut.
+- Contoh kebijakannya hanya mengizinkan `Read`, `Glob`, dan `Grep`; `Edit`, `Write`, dan `Bash` tanya dulu. Tool lain ditolak, termasuk `PowerShell`, `WebFetch`, dan tool MCP. Tambahkan yang kamu pakai.
+
+Yang **tidak** dilakukan:
+
+- Hook hanya menjaga tool call yang cocok dengan `matcher`. Kalau `matcher` diisi `Bash`, tool lain tidak diperiksa.
+- Ini bukan sandbox. Begitu `Bash` diizinkan atau kamu setujui, isi perintahnya tidak diperiksa, dan perintah itu bisa melakukan apa saja yang bisa dilakukan akunmu, termasuk mengubah file kebijakan ini.
+- Pemutus sirkuit tidak bekerja di sini, karena hook ini tidak melaporkan tool yang gagal.
+
 ## Pemutus sirkuit antar-proses
 
 Dengan `circuit_breaker.state_file`, hitungan kegagalan disimpan di file dan dipakai bersama oleh semua proses. Dari Python tidak ada yang berubah: `@guarded` mencatat sendiri. Dari CLI, laporkan hasil tool dengan `record`. Contoh asli dengan `examples/policy.json` (tiap baris `$` adalah proses baru):

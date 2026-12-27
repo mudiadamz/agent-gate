@@ -33,6 +33,7 @@ v0.5.0, 2026-12-22. Works, tested, small. First project in the Lab series (build
 - `mask_args` ignores letter case; amounts of 10**26 and more get a decision instead of an exception (v0.5.0).
 - `reset` in the audit log (v0.5.0), from the API and the CLI: kind `reset`, written before the counts are cleared, so there is no reset without a record; `reset_failed` follows if clearing fails.
 - 176 unittest tests, written before the code. Demo with captured output in `docs/demo.txt`.
+- Claude Code `PreToolUse` hook as an example (27 Dec 2026, `examples/claude_code_hook.py`): `allow` stays silent so Claude Code's own rules still apply, and every error exits 2, because exit 1 would let the call through.
 
 ## Left
 

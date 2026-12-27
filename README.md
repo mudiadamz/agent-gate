@@ -81,6 +81,7 @@ python -m agent_gate check --policy policy.json --tool pay --args '{"amount": 25
 
 - [Panduan lengkap](docs/guide.md): decorator `@guarded`, CLI, semua kunci kebijakan, pemutus sirkuit, dan rantai hash audit log.
 - [Contoh kebijakan](examples/policy.json), sama dengan yang dipakai demo.
+- [Pakai sebagai hook Claude Code](docs/guide.md#pakai-sebagai-hook-claude-code): setiap tool call diperiksa gate dulu sebelum jalan.
 - [Perubahan di v0.5.0](docs/guide.md#perubahan-di-v050): kalau kamu menyalin contoh kebijakan lama, perbarui salinanmu.
 - Demonya ada di `demo/`, jalan di browser saja. Semua jawabannya ditulis oleh library ini lewat `demo/answers.py`, dan test memastikan tetap sama.
 
@@ -88,7 +89,7 @@ Lisensi MIT.
 
 ## English summary
 
-`agent-gate` is a tiny, dependency-free Python policy gate for AI agent tool calls. A JSON policy maps tools (with glob patterns and argument conditions) to `allow`, `deny` or `ask` (a human must approve), with numeric limits (e.g. payments over Rp 100.000 need approval), a circuit breaker that blocks a call after 3 identical failures, and an append-only JSONL audit log. It fails closed: unknown tools, missing or non-numeric limit arguments, and an unwritable audit log all mean deny; the strictest matching rule wins; unknown policy keys are errors. Use it as `Gate(policy).check(tool, args)`, as the `@guarded` decorator, or from the CLI (`python -m agent_gate check --policy policy.json --tool pay --args '{"amount": 250000}'`, exit 0 allow / 1 deny / 2 ask / 3 error). Reasons and error messages are in Bahasa Indonesia, amounts in Rupiah format.
+`agent-gate` is a tiny, dependency-free Python policy gate for AI agent tool calls. A JSON policy maps tools (with glob patterns and argument conditions) to `allow`, `deny` or `ask` (a human must approve), with numeric limits (e.g. payments over Rp 100.000 need approval), a circuit breaker that blocks a call after 3 identical failures, and an append-only JSONL audit log. It fails closed: unknown tools, missing or non-numeric limit arguments, and an unwritable audit log all mean deny; the strictest matching rule wins; unknown policy keys are errors. Use it as `Gate(policy).check(tool, args)`, as the `@guarded` decorator, or from the CLI (`python -m agent_gate check --policy policy.json --tool pay --args '{"amount": 250000}'`, exit 0 allow / 1 deny / 2 ask / 3 error). Reasons and error messages are in Bahasa Indonesia, amounts in Rupiah format. `examples/claude_code_hook.py` runs the gate as a Claude Code `PreToolUse` hook.
 
 Since v0.3.0 each audit line carries the SHA-256 of the previous one; `python -m agent_gate verify <logfile>` exits 0 if the chain is intact, 1 if broken (naming the line), 3 on errors.
 

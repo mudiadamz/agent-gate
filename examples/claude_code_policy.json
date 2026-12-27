@@ -1,0 +1,12 @@
+{
+  "note": "Example for claude_code_hook.py. Tools that are not listed are denied: add the ones you use.",
+  "default": "deny",
+  "rules": [
+    {"tool": "Read", "action": "allow"},
+    {"tool": "Glob", "action": "allow"},
+    {"tool": "Grep", "action": "allow"},
+    {"tool": "Edit", "action": "ask", "reason": "mengubah file butuh persetujuan manusia"},
+    {"tool": "Write", "action": "ask", "reason": "menulis file butuh persetujuan manusia"},
+    {"tool": "Bash", "action": "ask", "reason": "perintah shell butuh persetujuan manusia"}
+  ]
+}
