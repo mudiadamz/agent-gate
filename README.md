@@ -9,11 +9,15 @@
 <h3 align="center"><a href="https://boleh-nggak.admuiux.com">Coba jadi AI-nya, lihat apa yang boleh</a></h3>
 <p align="center">Langsung jalan di HP. Tidak ada uang yang pindah, ini cuma contoh.</p>
 
-## Kenapa butuh pagar?
+## Cara membatasi izin AI agent
+
+Jangan cuma lewat instruksi di prompt. Tulis aturannya di satu file, yaitu mana yang boleh jalan, mana yang minta persetujuan dulu, dan mana yang ditolak, lalu biarkan programnya yang menjaga.
 
 AI sekarang bisa membayar tagihan, menghapus data, dan mengirim email. Kamu bisa menulis "jangan bayar lebih dari Rp 100.000" di instruksinya, tapi instruksi bisa salah dipahami.
 
 Di sini larangannya bukan kalimat. Kalau AI mau bayar Rp 250.000, programnya berhenti di situ sampai ada manusia yang setuju.
+
+Cara mengujinya, termasuk celah yang pernah ada di aturan saya sendiri: [cara membatasi izin AI agent](https://admuiux.com/blog/gate-ai-agent-lubang-di-policy-sendiri).
 
 ## Yang kamu dapat
 
