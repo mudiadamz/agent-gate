@@ -48,7 +48,7 @@ Semua batas ini bisa kamu ubah di satu file.
 
 ## Cara project ini dipimpin
 
-Saya [Adam Mudianto](https://mudiadamz.github.io/speaking/), developer lead. Membuat software sejak 2015, sekarang memimpin pembuatan aplikasi, alat untuk AI agent, dan satu game untuk browser HP. Kalau ada yang mau ditanyakan, sapa saja di [Threads @adm.uiux](https://www.threads.com/@adm.uiux).
+Saya [Adam Mudianto](https://mudiadamz.github.io/speaking/), developer lead. Membuat software sejak 2015, sekarang memimpin pembuatan aplikasi, alat untuk AI agent, game browser, dan [gaming.men](https://gaming.men), daftar game buatan Indonesia. Kalau ada yang mau ditanyakan, sapa saja di [Threads @adm.uiux](https://www.threads.com/@adm.uiux).
 
 Empat keputusan yang membentuk project ini:
 
