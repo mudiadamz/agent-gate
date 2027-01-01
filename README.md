@@ -9,6 +9,8 @@
 <h3 align="center"><a href="https://boleh-nggak.admuiux.com">Coba jadi AI-nya, lihat apa yang boleh</a></h3>
 <p align="center">Langsung jalan di HP. Tidak ada uang yang pindah, ini cuma contoh.</p>
 
+<p align="center">Dipimpin <a href="https://mudiadamz.github.io/speaking/">Adam Mudianto</a>, developer lead. <a href="#cara-project-ini-dipimpin">Cara project ini diputuskan</a></p>
+
 ## Cara membatasi izin AI agent
 
 Jangan cuma lewat instruksi di prompt. Tulis aturannya di satu file, yaitu mana yang boleh jalan, mana yang minta persetujuan dulu, dan mana yang ditolak, lalu biarkan programnya yang menjaga.
